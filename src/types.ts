@@ -31,6 +31,8 @@ export const HEALTH_GOAL_MODE_LABELS: Record<HealthGoalMode, string> = {
   bulk: "Набор",
 };
 
+export type FoodQuality = "base" | "treat";
+
 export interface FoodItem {
   id: string;
   name: string;
@@ -40,8 +42,46 @@ export interface FoodItem {
   carbsPer100: number;
   defaultGrams: number;
   isFavorite?: boolean;
+  quality?: FoodQuality;
   useCount: number;
   lastUsedAt: number;
+}
+
+const TREAT_NAME_RE =
+  /сникерс|милки|твикс|марс|баунти|киткат|шоколад|конфет|печень|вафл|пряник|торт|пирожн|пончик|круассан|булочк|чипс|сухарик|бургер|пицц|шаурм|фри|наггетс|кола|пепси|фанта|спрайт|газировк|энергетик|морожен|зефир|мармелад|нутелл|сырок|глазир|фастфуд|майонез|сосиск|колбас|кекс|маффин|брауни|донат|халв|козинак|батончик/i;
+const BASE_NAME_RE =
+  /протеин|орех|миндал|фундук|кешью|арахис|фисташк|семечк|авокадо|масло|яйц|творог|сырник|рыб|лосос|семг|форел|скумбр|сельд|куриц|курин|индейк|говядин|свинин|мясо|гречк|рис|овсян|макарон|хлеб|банан|яблок|ягод|овощ|капуст|молок|кефир|йогурт|плов|сыр\b/i;
+
+export function inferFoodQuality(item: {
+  name: string;
+  kcalPer100: number;
+  proteinPer100: number;
+  fatPer100: number;
+  carbsPer100: number;
+}): FoodQuality {
+  const n = (item.name || "").trim();
+  if (/протеин/i.test(n)) return "base";
+  if (TREAT_NAME_RE.test(n)) return "treat";
+  if (BASE_NAME_RE.test(n)) return "base";
+
+  // Ультрапереработанная связка: много жиров + много углеводов + мало белка
+  if (
+    item.kcalPer100 >= 320 &&
+    item.fatPer100 >= 12 &&
+    item.carbsPer100 >= 30 &&
+    item.proteinPer100 < 10
+  ) {
+    return "treat";
+  }
+  // Сахарные сладости / конфеты
+  if (
+    item.kcalPer100 >= 300 &&
+    item.carbsPer100 >= 70 &&
+    item.proteinPer100 < 5
+  ) {
+    return "treat";
+  }
+  return "base";
 }
 
 export interface FoodCatalogFileData {

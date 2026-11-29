@@ -561,8 +561,77 @@
 .my-nt-selected-tools {
   display: flex;
   align-items: center;
-  gap: 2px;
+  gap: 4px;
   flex-shrink: 0;
+}
+
+.my-nt-modal button.my-nt-quality-btn {
+  height: 26px !important;
+  min-height: 26px !important;
+  padding: 0 9px !important;
+  border-radius: var(--pill-radius, var(--radius-l, 18px)) !important;
+  font-size: 0.72rem !important;
+  font-weight: var(--font-semibold, 600) !important;
+}
+
+.my-nt-modal button.my-nt-quality-btn.is-base {
+  background: var(--trans-faint-05, var(--background-secondary)) !important;
+  color: var(--icon-color, var(--text-muted)) !important;
+  box-shadow: inset 0 0 0 0.5px var(--trans-faint-25, var(--background-modifier-border)) !important;
+}
+
+.my-nt-modal button.my-nt-quality-btn.is-base:hover {
+  color: var(--color-base-100, var(--text-normal)) !important;
+}
+
+.my-nt-modal button.my-nt-quality-btn.is-treat {
+  background: color-mix(in oklab, var(--color-orange, #e5a158) 16%, transparent) !important;
+  color: var(--color-orange, #e5a158) !important;
+  box-shadow: inset 0 0 0 0.5px color-mix(in oklab, var(--color-orange, #e5a158) 45%, transparent) !important;
+}
+
+.my-nt-quality-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.my-nt-quality-seg {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border-radius: var(--radius-xl, 20px);
+  background: var(--tab-sidebar-container-bg, var(--background-secondary));
+  box-shadow: inset 0 0 0 0.5px var(--trans-faint-20, var(--background-modifier-border));
+}
+
+.my-nt-modal button.my-nt-quality-seg-btn {
+  height: 26px !important;
+  min-height: 26px !important;
+  padding: 0 10px !important;
+  border-radius: var(--radius-xxl, 22px) !important;
+  font-size: 0.74rem !important;
+  font-weight: var(--font-semi-medium, 500) !important;
+  background: transparent !important;
+  color: var(--icon-color, var(--text-muted)) !important;
+}
+
+.my-nt-modal button.my-nt-quality-seg-btn.is-active {
+  background: var(--tab-sidebar-bg, var(--background-primary)) !important;
+  color: var(--color-base-100, var(--text-normal)) !important;
+  font-weight: var(--font-semibold, 600) !important;
+  box-shadow: var(--shadow-tab, var(--shadow-s)) !important;
+}
+
+.my-nt-modal button.my-nt-quality-seg-btn.is-treat.is-active {
+  color: var(--color-orange, #e5a158) !important;
+}
+
+.my-nt-quality-auto {
+  font-size: 0.72rem;
+  color: var(--text-faint);
 }
 
 /* Иконочные кнопки (chrome) */
@@ -954,6 +1023,15 @@ body.is-tablet .my-nt-modal button.my-nt-icon-btn {
   min-width: 38px !important;
   height: 38px !important;
   min-height: 38px !important;
+}
+
+body.is-mobile .my-nt-modal button.my-nt-quality-btn,
+body.is-tablet .my-nt-modal button.my-nt-quality-btn,
+body.is-mobile .my-nt-modal button.my-nt-quality-seg-btn,
+body.is-tablet .my-nt-modal button.my-nt-quality-seg-btn {
+  height: 34px !important;
+  min-height: 34px !important;
+  padding: 0 12px !important;
 }
 
 body.is-mobile .my-nt-gram-pill,

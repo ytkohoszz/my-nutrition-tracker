@@ -2,7 +2,9 @@ import { App, TFile, normalizePath } from "obsidian";
 import {
   FoodCatalogFileData,
   FoodItem,
+  FoodQuality,
   cloneDefaultFoods,
+  inferFoodQuality,
   makeFoodId,
 } from "./types";
 
@@ -24,15 +26,31 @@ function sanitizeFoodItem(raw: unknown): FoodItem | null {
   const id =
     typeof f.id === "string" && f.id.trim() ? f.id.trim() : makeFoodId();
 
+  const kcalPer100 = num(f.kcalPer100, 0);
+  const proteinPer100 = num(f.proteinPer100, 0);
+  const fatPer100 = num(f.fatPer100, 0);
+  const carbsPer100 = num(f.carbsPer100, 0);
+  const quality: FoodQuality =
+    f.quality === "base" || f.quality === "treat"
+      ? f.quality
+      : inferFoodQuality({
+          name,
+          kcalPer100,
+          proteinPer100,
+          fatPer100,
+          carbsPer100,
+        });
+
   return {
     id,
     name,
-    kcalPer100: num(f.kcalPer100, 0),
-    proteinPer100: num(f.proteinPer100, 0),
-    fatPer100: num(f.fatPer100, 0),
-    carbsPer100: num(f.carbsPer100, 0),
+    kcalPer100,
+    proteinPer100,
+    fatPer100,
+    carbsPer100,
     defaultGrams: num(f.defaultGrams, 100) || 100,
     isFavorite: Boolean(f.isFavorite),
+    quality,
     useCount: Math.max(0, Math.round(num(f.useCount, 0))),
     lastUsedAt: Math.max(0, Math.round(num(f.lastUsedAt, 0))),
   };
@@ -139,6 +157,17 @@ async load(): Promise<void> {
           (f) => f.name.toLowerCase() === cleanName.toLowerCase()
         );
 
+    const resolvedQuality: FoodQuality =
+      draft.quality === "base" || draft.quality === "treat"
+        ? draft.quality
+        : inferFoodQuality({
+            name: cleanName,
+            kcalPer100: draft.kcalPer100,
+            proteinPer100: draft.proteinPer100,
+            fatPer100: draft.fatPer100,
+            carbsPer100: draft.carbsPer100,
+          });
+
     if (existing) {
       existing.name = cleanName;
       existing.kcalPer100 = round1(draft.kcalPer100);
@@ -147,6 +176,7 @@ async load(): Promise<void> {
       existing.carbsPer100 = round1(draft.carbsPer100);
       existing.defaultGrams = round1(draft.defaultGrams || 100);
       existing.isFavorite = Boolean(draft.isFavorite);
+      existing.quality = resolvedQuality;
       this.requestSave();
       return existing;
     }
@@ -160,6 +190,7 @@ async load(): Promise<void> {
       carbsPer100: round1(draft.carbsPer100),
       defaultGrams: round1(draft.defaultGrams || 100),
       isFavorite: Boolean(draft.isFavorite),
+      quality: resolvedQuality,
       useCount: 1,
       lastUsedAt: Date.now(),
     };
@@ -184,6 +215,18 @@ async load(): Promise<void> {
     if (!item) return;
     item.isFavorite = !item.isFavorite;
     this.requestSave();
+  }
+
+  toggleQuality(foodId: string): FoodQuality | null {
+    const item = this.findById(foodId);
+    if (!item) return null;
+    const cur: FoodQuality =
+      item.quality === "base" || item.quality === "treat"
+        ? item.quality
+        : inferFoodQuality(item);
+    item.quality = cur === "treat" ? "base" : "treat";
+    this.requestSave();
+    return item.quality;
   }
 
   deleteFood(foodId: string): boolean {

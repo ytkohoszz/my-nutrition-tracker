@@ -4,8 +4,10 @@ import {
   DIARY_KEYS,
   DailyMacrosSummary,
   FoodItem,
+  FoodQuality,
   HEALTH_GOAL_MODE_LABELS,
   LoggedMealEntry,
+  inferFoodQuality,
 } from "./types";
 import {
   appendMealToDiary,
@@ -46,7 +48,16 @@ private isEditingGoal = false;
 
   private isCreateFoodOpen = false;
   private editingFoodId: string | null = null;
-  private newFoodDraft = {
+  private newFoodDraft: {
+    name: string;
+    kcalPer100: string;
+    proteinPer100: string;
+    fatPer100: string;
+    carbsPer100: string;
+    defaultGrams: string;
+    isFavorite: boolean;
+    quality: FoodQuality | null;
+  } = {
     name: "",
     kcalPer100: "",
     proteinPer100: "",
@@ -54,6 +65,7 @@ private isEditingGoal = false;
     carbsPer100: "",
     defaultGrams: "100",
     isFavorite: true,
+    quality: null,
   };
 
   private headerEl!: HTMLElement;
@@ -530,6 +542,7 @@ private renderAdder(): void {
         carbsPer100: "",
         defaultGrams: "100",
         isFavorite: true,
+        quality: null,
       };
       this.renderAdder();
     };
@@ -588,6 +601,7 @@ private renderAdder(): void {
             carbsPer100: "",
             defaultGrams: "100",
             isFavorite: true,
+            quality: null,
           };
           this.renderAdder();
         };
@@ -660,6 +674,28 @@ const selectedBar = portionBox.createDiv("my-nt-selected-bar");
 
     const selectedTools = selectedBar.createDiv("my-nt-selected-tools");
 
+    const activeQuality: FoodQuality =
+      activeFood.quality === "base" || activeFood.quality === "treat"
+        ? activeFood.quality
+        : inferFoodQuality(activeFood);
+    const qualityBtn = selectedTools.createEl("button", {
+      cls:
+        "my-nt-quality-btn " +
+        (activeQuality === "treat" ? "is-treat" : "is-base"),
+      text: activeQuality === "treat" ? "Снек" : "База",
+      attr: {
+        type: "button",
+        title:
+          activeQuality === "treat"
+            ? "Отмечено как вредное / снек. Нажми, чтобы переключить на «База»"
+            : "Отмечено как базовый продукт. Нажми, чтобы переключить на «Снек»",
+      },
+    });
+    qualityBtn.onclick = () => {
+      this.plugin.foodStore.toggleQuality(activeFood.id);
+      this.renderAdder();
+    };
+
     const favBtn = selectedTools.createEl("button", {
       cls: "my-nt-icon-btn my-nt-fav-btn" + (activeFood.isFavorite ? " is-active" : ""),
       attr: {
@@ -691,6 +727,10 @@ const selectedBar = portionBox.createDiv("my-nt-selected-bar");
         carbsPer100: String(activeFood.carbsPer100),
         defaultGrams: String(activeFood.defaultGrams || 100),
         isFavorite: Boolean(activeFood.isFavorite),
+        quality:
+          activeFood.quality === "base" || activeFood.quality === "treat"
+            ? activeFood.quality
+            : inferFoodQuality(activeFood),
       };
       this.renderAdder();
     };
@@ -893,6 +933,42 @@ const gramLine = portionBox.createDiv("my-nt-gram-line");
       }
     );
 
+    const qualityRow = drawer.createDiv("my-nt-quality-row");
+    qualityRow.createSpan({
+      cls: "my-nt-field-caption",
+      text: "Категория:",
+    });
+    const qSeg = qualityRow.createDiv("my-nt-quality-seg");
+    const qOpts: Array<{ val: FoodQuality; label: string }> = [
+      { val: "base", label: "База" },
+      { val: "treat", label: "Снек / вредное" },
+    ];
+    const currentDraftQ = this.newFoodDraft.quality;
+    const qBtns: HTMLButtonElement[] = [];
+    for (const opt of qOpts) {
+      const b = qSeg.createEl("button", {
+        cls:
+          "my-nt-quality-seg-btn" +
+          (currentDraftQ === opt.val ? " is-active" : "") +
+          (opt.val === "treat" ? " is-treat" : ""),
+        text: opt.label,
+        attr: { type: "button" },
+      });
+      b.onclick = () => {
+        this.newFoodDraft.quality = opt.val;
+        qBtns.forEach((el, idx) =>
+          el.toggleClass("is-active", qOpts[idx]?.val === opt.val)
+        );
+      };
+      qBtns.push(b);
+    }
+    if (currentDraftQ === null) {
+      qualityRow.createSpan({
+        cls: "my-nt-quality-auto",
+        text: "авто при сохранении",
+      });
+    }
+
     const actions = drawer.createDiv("my-nt-drawer-actions");
     if (this.editingFoodId) {
       const delFromDrawerBtn = actions.createEl("button", {
@@ -940,6 +1016,7 @@ const saved = this.plugin.foodStore.upsertFood({
         carbsPer100: c,
         defaultGrams: defG > 0 ? defG : 100,
         isFavorite: Boolean(this.newFoodDraft.isFavorite),
+        quality: this.newFoodDraft.quality ?? undefined,
       });
 
       this.isCreateFoodOpen = false;
