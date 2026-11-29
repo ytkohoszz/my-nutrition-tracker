@@ -2,6 +2,9 @@ import { App, TFile, normalizePath } from "obsidian";
 import {
   DIARY_KEYS,
   DailyMacrosSummary,
+  HEALTH_GOAL_FILE_PATH,
+  HealthGoalMode,
+  HealthGoalSnapshot,
   LoggedMealEntry,
   MANUAL_HABITS_PREFIX,
   NUTRITION_SECTION_HEADING,
@@ -278,28 +281,106 @@ export function getDietThresholdKcal(
   return Math.round((goal * pct) / 100);
 }
 
+export async function loadHealthGoalSnapshot(
+  app: App
+): Promise<HealthGoalSnapshot | null> {
+  try {
+    const adapter = app.vault.adapter;
+    const path = normalizePath(HEALTH_GOAL_FILE_PATH);
+    if (!(await adapter.exists(path))) return null;
+    const raw = await adapter.read(path);
+    const parsed = JSON.parse(raw) as Record<string, unknown>;
+    if (!parsed || typeof parsed !== "object") return null;
+
+    const modeRaw = parsed.mode;
+    const mode: HealthGoalMode =
+      modeRaw === "cut" || modeRaw === "bulk" || modeRaw === "maintain"
+        ? modeRaw
+        : "maintain";
+
+    const toPos = (v: unknown): number | null => {
+      if (typeof v !== "number" || !Number.isFinite(v) || v <= 0) return null;
+      return Math.round(v);
+    };
+
+    return {
+      version: typeof parsed.version === "number" ? parsed.version : 1,
+      mode,
+      estimatedTdee: toPos(parsed.estimatedTdee),
+      targetCalories: toPos(parsed.targetCalories),
+      targetProteinG: toPos(parsed.targetProteinG),
+      targetFatMaxG: toPos(parsed.targetFatMaxG),
+      targetCarbsG: toPos(parsed.targetCarbsG),
+      updatedAt:
+        typeof parsed.updatedAt === "string" ? parsed.updatedAt : undefined,
+    };
+  } catch {
+    return null;
+  }
+}
+
+export interface DietEvaluation {
+  isDone: boolean;
+  isOverLimit: boolean;
+  minKcal: number;
+  maxKcal: number | null;
+}
+
+export function evaluateDietCompletion(
+  kcal: number,
+  goal: number,
+  thresholdPercent: number,
+  mode: HealthGoalMode | null
+): DietEvaluation {
+  const pct = Math.min(100, Math.max(50, Math.round(thresholdPercent)));
+  if (mode === "cut") {
+    const tolerance = Math.max(5, 100 - pct);
+    const maxKcal = Math.round((goal * (100 + tolerance)) / 100);
+    const minKcal = Math.round(goal * 0.7);
+    const isOverLimit = kcal > maxKcal;
+    return {
+      isDone: kcal >= minKcal && !isOverLimit,
+      isOverLimit,
+      minKcal,
+      maxKcal,
+    };
+  }
+  const minKcal = Math.round((goal * pct) / 100);
+  return {
+    isDone: kcal >= minKcal,
+    isOverLimit: false,
+    minKcal,
+    maxKcal: null,
+  };
+}
+
 export async function syncMacrosToDiaryFrontmatter(
   app: App,
   settings: NutritionPluginSettings,
   diaryFile: TFile,
   dateISO: string,
   entries: LoggedMealEntry[],
-  allowClearWhenEmpty = false
+  allowClearWhenEmpty = false,
+  healthGoal: HealthGoalSnapshot | null = null
 ): Promise<DailyMacrosSummary> {
   const totals = sumDailyMacros(entries);
   if (entries.length === 0 && !allowClearWhenEmpty) {
     return totals;
   }
 
+  const activeGoalSnap = settings.syncWithHealthGoal ? healthGoal : null;
+  const syncedGoal =
+    activeGoalSnap?.targetCalories && activeGoalSnap.targetCalories > 0
+      ? activeGoalSnap.targetCalories
+      : null;
+
   const goal =
-    typeof settings.dailyCalorieGoal === "number" &&
+    syncedGoal ??
+    (typeof settings.dailyCalorieGoal === "number" &&
     settings.dailyCalorieGoal > 0
       ? settings.dailyCalorieGoal
-      : null;
-  const thresholdKcal = getDietThresholdKcal(
-    goal,
-    getDietThresholdPercent(settings)
-  );
+      : null);
+  const thresholdPercent = getDietThresholdPercent(settings);
 
   if (goal !== null) {
     clearManualHabitOverrideForDate(dateISO, DIARY_KEYS.dietFlag);
@@ -321,8 +402,14 @@ export async function syncMacrosToDiaryFrontmatter(
         fm[DIARY_KEYS.proteinG] = totals.protein;
         fm[DIARY_KEYS.fatG] = totals.fat;
         fm[DIARY_KEYS.carbsG] = totals.carbs;
-        if (thresholdKcal !== null) {
-          fm[DIARY_KEYS.dietFlag] = totals.kcal >= thresholdKcal;
+        if (goal !== null) {
+          const ev = evaluateDietCompletion(
+            totals.kcal,
+            goal,
+            thresholdPercent,
+            activeGoalSnap?.mode ?? null
+          );
+          fm[DIARY_KEYS.dietFlag] = ev.isDone;
         }
       }
     }
@@ -342,7 +429,8 @@ export async function appendMealToDiary(
     protein: number;
     fat: number;
     carbs: number;
-  }
+  },
+  healthGoal: HealthGoalSnapshot | null = null
 ): Promise<void> {
   const file = await getOrCreateDiaryFile(app, settings, dateISO);
   const raw = await app.vault.read(file);
@@ -379,7 +467,8 @@ export async function appendMealToDiary(
     file,
     dateISO,
     updatedEntries,
-    true
+    true,
+    healthGoal
   );
 }
 
@@ -387,7 +476,8 @@ export async function deleteMealFromDiary(
   app: App,
   settings: NutritionPluginSettings,
   dateISO: string,
-  lineIndex: number
+  lineIndex: number,
+  healthGoal: HealthGoalSnapshot | null = null
 ): Promise<void> {
   const file = findDiaryFileForDate(app, settings, dateISO);
   if (!file) return;
@@ -408,6 +498,7 @@ export async function deleteMealFromDiary(
     file,
     dateISO,
     updatedEntries,
-    true
+    true,
+    healthGoal
   );
 }

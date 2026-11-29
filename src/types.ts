@@ -10,6 +10,26 @@ export const DIARY_KEYS = {
 
 export const NUTRITION_SECTION_HEADING = "## Питание";
 export const MANUAL_HABITS_PREFIX = "dh_today_manual_habits_v1:";
+export const HEALTH_GOAL_FILE_PATH = "_system/health-goal.json";
+
+export type HealthGoalMode = "cut" | "maintain" | "bulk";
+
+export interface HealthGoalSnapshot {
+  version?: number;
+  mode: HealthGoalMode;
+  estimatedTdee?: number | null;
+  targetCalories?: number | null;
+  targetProteinG?: number | null;
+  targetFatMaxG?: number | null;
+  targetCarbsG?: number | null;
+  updatedAt?: string;
+}
+
+export const HEALTH_GOAL_MODE_LABELS: Record<HealthGoalMode, string> = {
+  cut: "Сушка",
+  maintain: "Поддержание",
+  bulk: "Набор",
+};
 
 export interface FoodItem {
   id: string;
@@ -54,6 +74,8 @@ export interface NutritionPluginSettings {
   dailyCalorieGoal: number | null;
   /** Порог в % от дневной цели для автопроставления диета: true (50–100, по умолчанию 95) */
   dietThresholdPercent: number;
+  /** Автосинхронизация цели калорий и БЖУ из _system/health-goal.json */
+  syncWithHealthGoal: boolean;
 }
 
 export const DEFAULT_SETTINGS: NutritionPluginSettings = {
@@ -61,6 +83,7 @@ export const DEFAULT_SETTINGS: NutritionPluginSettings = {
   foodDbPath: "Знания/База продуктов.json",
   dailyCalorieGoal: 2600,
   dietThresholdPercent: 95,
+  syncWithHealthGoal: true,
 };
 
 export function makeFoodId(): string {

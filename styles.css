@@ -215,6 +215,34 @@
   color: var(--color-green, #4aab80);
 }
 
+.my-nt-kcal-big.is-over {
+  color: var(--color-red, #d85b57);
+}
+
+.my-nt-mode-badge {
+  padding: 2px 8px;
+  border-radius: var(--pill-radius, var(--radius-l, 18px));
+  font-size: 0.72rem;
+  font-weight: var(--font-semibold, 600);
+  background: var(--pill-background, var(--code-background));
+  color: var(--icon-color, var(--text-muted));
+}
+
+.my-nt-mode-badge.is-cut {
+  color: var(--color-orange, #e5a158);
+  background: color-mix(in oklab, var(--color-orange, #e5a158) 14%, transparent);
+}
+
+.my-nt-mode-badge.is-maintain {
+  color: var(--color-blue, #599ed6);
+  background: color-mix(in oklab, var(--color-blue, #599ed6) 14%, transparent);
+}
+
+.my-nt-mode-badge.is-bulk {
+  color: var(--color-green, #4aab80);
+  background: color-mix(in oklab, var(--color-green, #4aab80) 14%, transparent);
+}
+
 .my-nt-kcal-unit {
   font-size: 0.82rem;
   font-weight: var(--font-semi-medium, 500);
@@ -248,6 +276,10 @@
 
 .my-nt-diet-status.is-done {
   color: var(--color-green, #4aab80);
+}
+
+.my-nt-diet-status.is-over {
+  color: var(--color-red, #d85b57);
 }
 
 .my-nt-goal-drawer {
@@ -298,6 +330,10 @@
   background: var(--color-green, #4aab80);
 }
 
+.my-nt-progress-fill.is-over {
+  background: var(--color-red, #d85b57);
+}
+
 .my-nt-macros-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -331,11 +367,32 @@
   color: var(--icon-color, var(--text-muted));
 }
 
+.my-nt-macro-val-wrap {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
+  font-variant-numeric: tabular-nums;
+}
+
 .my-nt-macro-val {
   font-size: 0.92rem;
   font-weight: var(--font-semibold, 600);
   font-variant-numeric: tabular-nums;
   color: var(--color-base-100, var(--text-normal));
+}
+
+.my-nt-macro-val.is-done {
+  color: var(--color-green, #4aab80);
+}
+
+.my-nt-macro-val.is-over {
+  color: var(--color-orange, #e5a158);
+}
+
+.my-nt-macro-target {
+  font-size: 0.72rem;
+  font-weight: var(--font-semi-medium, 500);
+  color: var(--text-faint);
 }
 
 /* ---------- Поиск и быстрые чипы ---------- */

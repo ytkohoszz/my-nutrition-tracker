@@ -4,14 +4,15 @@ import {
   DIARY_KEYS,
   DailyMacrosSummary,
   FoodItem,
+  HEALTH_GOAL_MODE_LABELS,
   LoggedMealEntry,
 } from "./types";
 import {
   appendMealToDiary,
   deleteMealFromDiary,
+  evaluateDietCompletion,
   findDiaryFileForDate,
   formatDateRu,
-  getDietThresholdKcal,
   getDietThresholdPercent,
   parseMealsFromDiaryContent,
   sumDailyMacros,
@@ -142,6 +143,8 @@ private isEditingGoal = false;
 
   private async refreshAll(): Promise<void> {
     if (this.closed) return;
+    await this.plugin.syncFromHealthGoal();
+    if (this.closed) return;
 
     const diaryFile = findDiaryFileForDate(
       this.app,
@@ -212,19 +215,31 @@ private renderHeader(diaryFile: ReturnType<typeof findDiaryFileForDate>): void {
   ): void {
     this.summaryEl.empty();
 
-    const rawGoal = this.plugin.settings.dailyCalorieGoal;
+    const activeGoalSnap = this.plugin.settings.syncWithHealthGoal
+      ? this.plugin.healthGoal
+      : null;
+    const activeMode = activeGoalSnap?.mode ?? null;
+
+    const rawGoal =
+      activeGoalSnap?.targetCalories ?? this.plugin.settings.dailyCalorieGoal;
     const goal =
       typeof rawGoal === "number" && rawGoal > 0 ? Math.round(rawGoal) : null;
     const thresholdPercent = getDietThresholdPercent(this.plugin.settings);
-    const thresholdKcal = getDietThresholdKcal(goal, thresholdPercent);
-    const isFullGoalReached = goal !== null && totals.kcal >= goal;
-    const isDietDone =
-      thresholdKcal !== null && totals.kcal >= thresholdKcal;
+    const dietEval =
+      goal !== null
+        ? evaluateDietCompletion(totals.kcal, goal, thresholdPercent, activeMode)
+        : null;
+    const isDietDone = Boolean(dietEval?.isDone);
+    const isOverLimit = Boolean(dietEval?.isOverLimit);
+    const isFullGoalReached =
+      goal !== null && activeMode !== "cut" && totals.kcal >= goal;
 
     const kcalRow = this.summaryEl.createDiv("my-nt-kcal-row");
     const leftKcal = kcalRow.createDiv("my-nt-kcal-main");
     leftKcal.createSpan({
-      cls: "my-nt-kcal-big" + (isDietDone ? " is-done" : ""),
+      cls:
+        "my-nt-kcal-big" +
+        (isOverLimit ? " is-over" : isDietDone ? " is-done" : ""),
       text: String(totals.kcal),
     });
     leftKcal.createSpan({
@@ -237,7 +252,9 @@ private renderHeader(diaryFile: ReturnType<typeof findDiaryFileForDate>): void {
       text: goal !== null ? `/ ${goal}` : "+ цель",
       attr: {
         type: "button",
-        title: "Нажмите, чтобы изменить дневную цель",
+        title: activeGoalSnap
+          ? `Синхронизировано с режимом «${HEALTH_GOAL_MODE_LABELS[activeGoalSnap.mode]}». Нажми, чтобы задать вручную`
+          : "Нажми, чтобы изменить дневную цель",
       },
     });
     goalTrigger.onclick = () => {
@@ -246,25 +263,50 @@ private renderHeader(diaryFile: ReturnType<typeof findDiaryFileForDate>): void {
       this.renderSummary(totals, diaryFile, loggedEntries);
     };
 
-    if (goal !== null && thresholdKcal !== null) {
+    if (activeMode) {
+      leftKcal.createSpan({
+        cls: `my-nt-mode-badge is-${activeMode}`,
+        text: HEALTH_GOAL_MODE_LABELS[activeMode],
+      });
+    }
+
+    if (goal !== null && dietEval !== null) {
       const toGoal = Math.max(0, goal - totals.kcal);
       let statusText: string;
-      if (isFullGoalReached) {
-        statusText = "Цель закрыта";
-      } else if (isDietDone) {
-        statusText = `Диета зачтена · ещё ${toGoal}`;
-      } else if (thresholdKcal < goal) {
-        statusText = `ещё ${toGoal} · зачёт от ${thresholdKcal}`;
+      let statusTitle: string;
+
+      if (activeMode === "cut") {
+        const overGoal = Math.max(0, totals.kcal - goal);
+        if (isOverLimit) {
+          statusText = `Перебор +${overGoal} ккал`;
+        } else if (isDietDone) {
+          statusText =
+            overGoal > 0
+              ? `В коридоре (+${overGoal})`
+              : `В коридоре · ещё ${toGoal}`;
+        } else {
+          statusText = `осталось ${toGoal} · лимит ${dietEval.maxKcal}`;
+        }
+        statusTitle = `На сушке «диета: true» зачитывается в коридоре ${dietEval.minKcal}–${dietEval.maxKcal} ккал`;
       } else {
-        statusText = `ещё ${toGoal}`;
+        if (isFullGoalReached) {
+          statusText = "Цель закрыта";
+        } else if (isDietDone) {
+          statusText = `Диета зачтена · ещё ${toGoal}`;
+        } else if (dietEval.minKcal < goal) {
+          statusText = `ещё ${toGoal} · зачёт от ${dietEval.minKcal}`;
+        } else {
+          statusText = `ещё ${toGoal}`;
+        }
+        statusTitle = `Порог автозачёта «диета: true» — ${thresholdPercent}% (${dietEval.minKcal} ккал)`;
       }
 
       kcalRow.createSpan({
-        cls: "my-nt-diet-status" + (isDietDone ? " is-done" : ""),
+        cls:
+          "my-nt-diet-status" +
+          (isOverLimit ? " is-over" : isDietDone ? " is-done" : ""),
         text: statusText,
-        attr: {
-          title: `Порог автозачёта «диета: true» — ${thresholdPercent}% (${thresholdKcal} ккал)`,
-        },
+        attr: { title: statusTitle },
       });
     }
 
@@ -296,6 +338,7 @@ const doSaveGoal = async () => {
           new Notice("Введи число больше 0 или нажми «Убрать цель».");
           return;
         }
+        this.plugin.settings.syncWithHealthGoal = false;
         this.plugin.settings.dailyCalorieGoal = parsed;
         this.plugin.requestSaveSettings();
         this.isEditingGoal = false;
@@ -305,10 +348,12 @@ const doSaveGoal = async () => {
             this.plugin.settings,
             diaryFile,
             this.dateISO,
-            loggedEntries
+            loggedEntries,
+            false,
+            null
           );
         }
-        new Notice(`Дневная цель: ${parsed} ккал`);
+        new Notice(`Ручная цель: ${parsed} ккал`);
         await this.refreshAll();
       };
 
@@ -326,6 +371,42 @@ const doSaveGoal = async () => {
       });
       saveGoalBtn.onclick = () => void doSaveGoal();
 
+      if (
+        !this.plugin.settings.syncWithHealthGoal &&
+        this.plugin.healthGoal?.targetCalories
+      ) {
+        const syncedSnap = this.plugin.healthGoal;
+        const syncBtn = goalDrawer.createEl("button", {
+          cls: "my-nt-btn",
+          text: `↺ Из режима (${syncedSnap.targetCalories})`,
+          attr: {
+            type: "button",
+            title: `Вернуть синхронизацию с режимом «${HEALTH_GOAL_MODE_LABELS[syncedSnap.mode]}»`,
+          },
+        });
+        syncBtn.onclick = async () => {
+          this.plugin.settings.syncWithHealthGoal = true;
+          await this.plugin.syncFromHealthGoal();
+          this.plugin.requestSaveSettings();
+          this.isEditingGoal = false;
+          if (diaryFile && loggedEntries.length > 0) {
+            await syncMacrosToDiaryFrontmatter(
+              this.app,
+              this.plugin.settings,
+              diaryFile,
+              this.dateISO,
+              loggedEntries,
+              false,
+              this.plugin.healthGoal
+            );
+          }
+          new Notice(
+            `Синхронизировано: ${this.plugin.settings.dailyCalorieGoal} ккал`
+          );
+          await this.refreshAll();
+        };
+      }
+
       if (goal !== null) {
         const removeGoalBtn = goalDrawer.createEl("button", {
           cls: "my-nt-btn is-danger",
@@ -333,6 +414,7 @@ const doSaveGoal = async () => {
           attr: { type: "button" },
         });
         removeGoalBtn.onclick = async () => {
+          this.plugin.settings.syncWithHealthGoal = false;
           this.plugin.settings.dailyCalorieGoal = null;
           this.plugin.requestSaveSettings();
           this.isEditingGoal = false;
@@ -346,25 +428,69 @@ const doSaveGoal = async () => {
       const pct = Math.min(100, Math.round((totals.kcal / goal) * 100));
       const track = this.summaryEl.createDiv("my-nt-progress-track");
       const fill = track.createDiv(
-        "my-nt-progress-fill" + (isDietDone ? " is-done" : "")
+        "my-nt-progress-fill" +
+          (isOverLimit ? " is-over" : isDietDone ? " is-done" : "")
       );
       fill.style.width = `${pct}%`;
 
-      if (thresholdPercent < 100) {
+      if (activeMode !== "cut" && thresholdPercent < 100) {
         const mark = track.createDiv("my-nt-progress-mark");
         mark.style.left = `${thresholdPercent}%`;
       }
     }
 
     const macrosGrid = this.summaryEl.createDiv("my-nt-macros-grid");
-    const addMacroPill = (label: string, val: number) => {
+    const addMacroPill = (
+      label: string,
+      val: number,
+      targetText?: string,
+      stateCls?: "" | " is-done" | " is-over"
+    ) => {
       const box = macrosGrid.createDiv("my-nt-macro-box");
       box.createSpan({ cls: "my-nt-macro-label", text: label });
-      box.createSpan({ cls: "my-nt-macro-val", text: `${val} г` });
+      const valWrap = box.createSpan({ cls: "my-nt-macro-val-wrap" });
+      valWrap.createSpan({
+        cls: "my-nt-macro-val" + (stateCls ?? ""),
+        text: `${val} г`,
+      });
+      if (targetText) {
+        valWrap.createSpan({
+          cls: "my-nt-macro-target",
+          text: targetText,
+        });
+      }
     };
-    addMacroPill("Белки", totals.protein);
-    addMacroPill("Жиры", totals.fat);
-    addMacroPill("Углеводы", totals.carbs);
+
+    const pTarget = activeGoalSnap?.targetProteinG ?? null;
+    const fMax = activeGoalSnap?.targetFatMaxG ?? null;
+    const cTarget = activeGoalSnap?.targetCarbsG ?? null;
+    const cPrefix =
+      activeMode === "cut" ? "≤" : activeMode === "bulk" ? "≥" : "~";
+
+    addMacroPill(
+      "Белки",
+      totals.protein,
+      pTarget ? `/ ≥${pTarget}` : undefined,
+      pTarget && totals.protein >= pTarget * 0.95 ? " is-done" : ""
+    );
+    addMacroPill(
+      "Жиры",
+      totals.fat,
+      fMax ? `/ ≤${fMax}` : undefined,
+      fMax && totals.fat > fMax * 1.05 ? " is-over" : ""
+    );
+    addMacroPill(
+      "Углеводы",
+      totals.carbs,
+      cTarget ? `/ ${cPrefix}${cTarget}` : undefined,
+      cTarget
+        ? activeMode === "cut" && totals.carbs > cTarget * 1.1
+          ? " is-over"
+          : activeMode === "bulk" && totals.carbs >= cTarget * 0.95
+            ? " is-done"
+            : ""
+        : ""
+    );
   }
 
 private renderAdder(): void {
@@ -648,11 +774,17 @@ const gramLine = portionBox.createDiv("my-nt-gram-line");
 
       submitBtn.disabled = true;
       try {
-        await appendMealToDiary(this.app, this.plugin.settings, this.dateISO, {
-          name: activeFood.name,
-          grams: effGrams,
-          ...calc,
-        });
+        await appendMealToDiary(
+          this.app,
+          this.plugin.settings,
+          this.dateISO,
+          {
+            name: activeFood.name,
+            grams: effGrams,
+            ...calc,
+          },
+          this.plugin.settings.syncWithHealthGoal ? this.plugin.healthGoal : null
+        );
         this.plugin.foodStore.recordFoodUsage(activeFood.id, effGrams);
         new Notice(
           `Добавлено: ${activeFood.name} (${effGrams} г · ${calc.kcal} ккал)`
@@ -868,7 +1000,10 @@ delBtn.onclick = async () => {
             this.app,
             this.plugin.settings,
             this.dateISO,
-            e.lineIndex
+            e.lineIndex,
+            this.plugin.settings.syncWithHealthGoal
+              ? this.plugin.healthGoal
+              : null
           );
           await this.refreshAll();
         } finally {

@@ -1,5 +1,10 @@
 import { App, Plugin, PluginSettingTab, Setting } from "obsidian";
-import { DEFAULT_SETTINGS, NutritionPluginSettings } from "./types";
+import {
+  DEFAULT_SETTINGS,
+  HealthGoalSnapshot,
+  NutritionPluginSettings,
+} from "./types";
+import { loadHealthGoalSnapshot } from "./diary";
 import { FoodCatalogStore } from "./food-store";
 import { NutritionTrackerModal, OpenNutritionOptions } from "./modal";
 
@@ -42,6 +47,10 @@ function migrateSettings(raw: unknown): NutritionPluginSettings {
         : DEFAULT_SETTINGS.foodDbPath,
     dailyCalorieGoal: goal,
     dietThresholdPercent: thresholdPercent,
+    syncWithHealthGoal:
+      typeof s.syncWithHealthGoal === "boolean"
+        ? s.syncWithHealthGoal
+        : DEFAULT_SETTINGS.syncWithHealthGoal,
   };
 }
 
@@ -59,9 +68,26 @@ class NutritionTrackerSettingTab extends PluginSettingTab {
     containerEl.createEl("h3", { text: "Питание и БЖУ" });
 
     new Setting(containerEl)
+      .setName("Синхронизация цели с дашбордом «Здоровье»")
+      .setDesc(
+        "Автоматически подтягивать калории, режим (Сушка/Поддержание/Набор) и ориентиры БЖУ из _system/health-goal.json"
+      )
+      .addToggle((toggle) =>
+        toggle
+          .setValue(this.plugin.settings.syncWithHealthGoal)
+          .onChange((val) => {
+            this.plugin.settings.syncWithHealthGoal = val;
+            this.plugin.requestSaveSettings();
+            if (val) {
+              void this.plugin.syncFromHealthGoal().then(() => this.display());
+            }
+          })
+      );
+
+    new Setting(containerEl)
       .setName("Дневная цель калорий (необязательно)")
       .setDesc(
-        "Оставь поле пустым, чтобы отключить цель и считать только факт. При достижении порога ниже в ежедневнике ставится «диета: true»"
+        "Оставь поле пустым, чтобы отключить цель и считать только факт. При ручном изменении автосинхронизация с режимом отключается"
       )
       .addText((text) =>
         text
@@ -75,12 +101,14 @@ class NutritionTrackerSettingTab extends PluginSettingTab {
             const clean = val.trim();
             if (!clean) {
               this.plugin.settings.dailyCalorieGoal = null;
+              this.plugin.settings.syncWithHealthGoal = false;
               this.plugin.requestSaveSettings();
               return;
             }
             const n = Math.round(Number(clean));
             if (Number.isFinite(n) && n > 0 && n <= 15000) {
               this.plugin.settings.dailyCalorieGoal = n;
+              this.plugin.settings.syncWithHealthGoal = false;
               this.plugin.requestSaveSettings();
             }
           })
@@ -134,6 +162,7 @@ class NutritionTrackerSettingTab extends PluginSettingTab {
 export default class MyNutritionTrackerPlugin extends Plugin {
   settings!: NutritionPluginSettings;
   foodStore!: FoodCatalogStore;
+  healthGoal: HealthGoalSnapshot | null = null;
   private saveTimer: number | null = null;
 
   async onload() {
@@ -142,6 +171,7 @@ export default class MyNutritionTrackerPlugin extends Plugin {
 
     this.app.workspace.onLayoutReady(() => {
       void this.foodStore.load();
+      void this.syncFromHealthGoal();
     });
 
     this.addSettingTab(new NutritionTrackerSettingTab(this.app, this));
@@ -163,10 +193,27 @@ export default class MyNutritionTrackerPlugin extends Plugin {
     });
   }
 
+  async syncFromHealthGoal(): Promise<HealthGoalSnapshot | null> {
+    const snap = await loadHealthGoalSnapshot(this.app);
+    this.healthGoal = snap;
+    if (
+      this.settings.syncWithHealthGoal &&
+      snap?.targetCalories &&
+      snap.targetCalories > 0 &&
+      this.settings.dailyCalorieGoal !== snap.targetCalories
+    ) {
+      this.settings.dailyCalorieGoal = snap.targetCalories;
+      this.requestSaveSettings();
+    }
+    return snap;
+  }
+
   openNutrition(options: OpenNutritionOptions = {}) {
-    void this.foodStore.load().then(() => {
-      new NutritionTrackerModal(this.app, this, options).open();
-    });
+    void Promise.all([this.foodStore.load(), this.syncFromHealthGoal()]).then(
+      () => {
+        new NutritionTrackerModal(this.app, this, options).open();
+      }
+    );
   }
 
   requestSaveSettings() {
