@@ -25,6 +25,17 @@ function migrateSettings(raw: unknown): NutritionPluginSettings {
     goal = Math.round(s.dailyCalorieGoal);
   }
 
+  let waterGoal: number | null = DEFAULT_SETTINGS.dailyWaterGoalMl;
+  if (s.dailyWaterGoalMl === null || s.dailyWaterGoalMl === 0) {
+    waterGoal = null;
+  } else if (
+    typeof s.dailyWaterGoalMl === "number" &&
+    Number.isFinite(s.dailyWaterGoalMl) &&
+    s.dailyWaterGoalMl > 0
+  ) {
+    waterGoal = Math.round(s.dailyWaterGoalMl);
+  }
+
   let thresholdPercent = DEFAULT_SETTINGS.dietThresholdPercent;
   if (
     typeof s.dietThresholdPercent === "number" &&
@@ -46,6 +57,7 @@ function migrateSettings(raw: unknown): NutritionPluginSettings {
         ? s.foodDbPath.trim()
         : DEFAULT_SETTINGS.foodDbPath,
     dailyCalorieGoal: goal,
+    dailyWaterGoalMl: waterGoal,
     dietThresholdPercent: thresholdPercent,
     syncWithHealthGoal:
       typeof s.syncWithHealthGoal === "boolean"
@@ -109,6 +121,34 @@ class NutritionTrackerSettingTab extends PluginSettingTab {
             if (Number.isFinite(n) && n > 0 && n <= 15000) {
               this.plugin.settings.dailyCalorieGoal = n;
               this.plugin.settings.syncWithHealthGoal = false;
+              this.plugin.requestSaveSettings();
+            }
+          })
+      );
+
+    new Setting(containerEl)
+      .setName("Дневная цель воды (мл, необязательно)")
+      .setDesc(
+        "Ориентир в пересчёте на чистую воду. При включённой синхронизации подтягивается из «Здоровья» (35 мл/кг)"
+      )
+      .addText((text) =>
+        text
+          .setPlaceholder("Напр. 2600")
+          .setValue(
+            this.plugin.settings.dailyWaterGoalMl !== null
+              ? String(this.plugin.settings.dailyWaterGoalMl)
+              : ""
+          )
+          .onChange((val) => {
+            const clean = val.trim();
+            if (!clean) {
+              this.plugin.settings.dailyWaterGoalMl = null;
+              this.plugin.requestSaveSettings();
+              return;
+            }
+            const n = Math.round(Number(clean));
+            if (Number.isFinite(n) && n > 0 && n <= 15000) {
+              this.plugin.settings.dailyWaterGoalMl = n;
               this.plugin.requestSaveSettings();
             }
           })
@@ -196,14 +236,25 @@ export default class MyNutritionTrackerPlugin extends Plugin {
   async syncFromHealthGoal(): Promise<HealthGoalSnapshot | null> {
     const snap = await loadHealthGoalSnapshot(this.app);
     this.healthGoal = snap;
-    if (
-      this.settings.syncWithHealthGoal &&
-      snap?.targetCalories &&
-      snap.targetCalories > 0 &&
-      this.settings.dailyCalorieGoal !== snap.targetCalories
-    ) {
-      this.settings.dailyCalorieGoal = snap.targetCalories;
-      this.requestSaveSettings();
+    if (this.settings.syncWithHealthGoal && snap) {
+      let dirty = false;
+      if (
+        snap.targetCalories &&
+        snap.targetCalories > 0 &&
+        this.settings.dailyCalorieGoal !== snap.targetCalories
+      ) {
+        this.settings.dailyCalorieGoal = snap.targetCalories;
+        dirty = true;
+      }
+      if (
+        snap.targetWaterMl &&
+        snap.targetWaterMl > 0 &&
+        this.settings.dailyWaterGoalMl !== snap.targetWaterMl
+      ) {
+        this.settings.dailyWaterGoalMl = snap.targetWaterMl;
+        dirty = true;
+      }
+      if (dirty) this.requestSaveSettings();
     }
     return snap;
   }

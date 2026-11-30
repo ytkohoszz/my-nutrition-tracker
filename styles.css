@@ -439,41 +439,253 @@
   display: none;
 }
 
-.my-nt-food-chips {
+/* ---------- Сводка и ввод воды / жидкостей ---------- */
+.my-nt-water-summary {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 8px;
+  border-top: 1px solid var(--trans-faint-20, var(--background-modifier-border));
+}
+
+.my-nt-water-summary-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+
+.my-nt-water-summary-left,
+.my-nt-water-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.my-nt-water-icon {
+  display: inline-flex;
+  align-items: center;
+  color: var(--color-cyan, #46b5d1);
+}
+
+.my-nt-water-track {
+  height: 3px;
+  border-radius: var(--radius-l, 18px);
+  background: var(--trans-faint-15, var(--background-modifier-border));
+  overflow: hidden;
+}
+
+.my-nt-water-fill {
+  height: 100%;
+  width: 0%;
+  border-radius: var(--radius-l, 18px);
+  background: var(--color-cyan, #46b5d1);
+  transition: width 240ms var(--vl-ease-out, cubic-bezier(0.3, 0.75, 0, 1));
+}
+
+.my-nt-water-fill.is-done {
+  background: var(--color-green, #4aab80);
+}
+
+.my-nt-water-box {
+  padding: 11px 13px;
+  border-radius: var(--radius-sm, 10px);
+  -electron-corner-smoothing: var(--corner-smoothing, 60%);
+  background: var(--background-primary);
+  box-shadow: var(--shadow-input, 0 0 0 0.5px var(--trans-faint-20, var(--background-modifier-border)));
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.my-nt-water-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+
+.my-nt-water-title {
+  font-size: 0.82rem;
+  font-weight: var(--font-semibold, 600);
+  color: var(--color-base-100, var(--text-normal));
+}
+
+.my-nt-water-rate {
+  font-size: 0.74rem;
+  font-weight: var(--font-semi-medium, 500);
+  color: var(--icon-color, var(--text-muted));
+  font-variant-numeric: tabular-nums;
+}
+
+.my-nt-fluid-types {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
-  padding: 2px;
-  margin: -2px;
+  gap: 5px;
 }
 
-.my-nt-modal button.my-nt-food-chip {
-  flex: 0 0 auto;
-  max-width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  height: 30px !important;
-  min-height: 30px !important;
-  padding: 0 12px !important;
+.my-nt-modal button.my-nt-fluid-type-btn {
+  height: 28px !important;
+  min-height: 28px !important;
+  padding: 0 10px !important;
   border-radius: var(--pill-radius, var(--radius-l, 18px)) !important;
-  font-size: 0.78rem !important;
+  font-size: 0.75rem !important;
   font-weight: var(--font-semi-medium, 500) !important;
-  background: var(--background-primary) !important;
+  background: var(--trans-faint-05, var(--background-secondary)) !important;
   color: var(--icon-color, var(--text-muted)) !important;
-  box-shadow: var(--shadow-input, 0 0 0 0.5px var(--trans-faint-25, var(--background-modifier-border))) !important;
+  box-shadow: inset 0 0 0 0.5px var(--trans-faint-25, var(--background-modifier-border)) !important;
 }
 
-.my-nt-modal button.my-nt-food-chip:hover {
+.my-nt-modal button.my-nt-fluid-type-btn:hover {
   color: var(--color-base-100, var(--text-normal)) !important;
 }
 
-.my-nt-modal button.my-nt-food-chip.is-active {
-  background: var(--color-accent-4, var(--background-modifier-active-hover)) !important;
-  color: var(--color-accent-1, var(--text-accent)) !important;
-  box-shadow:
-    var(--glass-base, none),
-    inset 0 0 0 1px var(--color-accent-3, var(--interactive-accent)) !important;
+.my-nt-modal button.my-nt-fluid-type-btn.is-active {
+  background: color-mix(in oklab, var(--color-cyan, #46b5d1) 16%, var(--background-primary)) !important;
+  color: var(--color-cyan, #46b5d1) !important;
+  font-weight: var(--font-semibold, 600) !important;
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--color-cyan, #46b5d1) 52%, transparent) !important;
+}
+
+.my-nt-fluid-amounts {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.my-nt-modal button.my-nt-fluid-amt-btn {
+  height: 30px !important;
+  min-height: 30px !important;
+  padding: 0 10px !important;
+  border-radius: var(--radius-s, 8px) !important;
+  font-size: 0.77rem !important;
+  font-weight: var(--font-semibold, 600) !important;
+  font-variant-numeric: tabular-nums;
+  background: var(--trans-faint-05, var(--background-secondary)) !important;
+  color: var(--color-base-100, var(--text-normal)) !important;
+  box-shadow: inset 0 0 0 0.5px var(--trans-faint-25, var(--background-modifier-border)) !important;
+}
+
+.my-nt-modal button.my-nt-fluid-amt-btn:hover {
+  background: color-mix(in oklab, var(--color-cyan, #46b5d1) 14%, var(--background-secondary)) !important;
+  color: var(--color-cyan, #46b5d1) !important;
+}
+
+.my-nt-fluid-custom {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+  padding: 0 3px 0 8px;
+  height: 30px;
+  border-radius: var(--radius-s, 8px);
+  background: var(--trans-faint-05, var(--background-secondary));
+  box-shadow: inset 0 0 0 0.5px var(--trans-faint-25, var(--background-modifier-border));
+}
+
+.my-nt-fluid-custom:focus-within {
+  box-shadow: var(--shadow-input-active, 0 0 0 2px var(--color-cyan, #46b5d1));
+}
+
+.my-nt-modal input.my-nt-fluid-input {
+  width: 52px !important;
+  height: 26px !important;
+  min-height: 26px !important;
+  padding: 0 !important;
+  font-size: 0.78rem !important;
+  font-weight: var(--font-semibold, 600) !important;
+  font-variant-numeric: tabular-nums;
+  background: transparent !important;
+  box-shadow: none !important;
+}
+
+.my-nt-modal input.my-nt-fluid-input:focus {
+  box-shadow: none !important;
+}
+
+.my-nt-modal button.my-nt-fluid-add-btn {
+  width: 24px !important;
+  min-width: 24px !important;
+  height: 24px !important;
+  min-height: 24px !important;
+  padding: 0 !important;
+  border-radius: var(--radius-xs, 6px) !important;
+  background: color-mix(in oklab, var(--color-cyan, #46b5d1) 18%, transparent) !important;
+  color: var(--color-cyan, #46b5d1) !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+}
+
+.my-nt-water-log {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 10px;
+  border-top: 1px solid var(--trans-faint-20, var(--background-modifier-border));
+  flex-shrink: 0;
+  max-height: 36%;
+  overflow-y: auto;
+}
+
+.my-nt-water-log-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+
+.my-nt-water-log-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.my-nt-water-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 4px 0 9px;
+  border-radius: var(--pill-radius, var(--radius-l, 18px));
+  background: var(--background-primary);
+  box-shadow: inset 0 0 0 0.5px var(--trans-faint-25, var(--background-modifier-border));
+  font-size: 0.74rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.my-nt-water-chip-time {
+  color: var(--text-faint);
+}
+
+.my-nt-water-chip-name {
+  font-weight: var(--font-semibold, 600);
+  color: var(--color-base-100, var(--text-normal));
+}
+
+.my-nt-water-chip-val {
+  color: var(--color-cyan, #46b5d1);
+  font-weight: var(--font-semi-medium, 500);
+}
+
+.my-nt-modal button.my-nt-water-chip-del {
+  width: 22px !important;
+  min-width: 22px !important;
+  height: 22px !important;
+  min-height: 22px !important;
+  padding: 0 !important;
+  border-radius: var(--radius-xxl, 22px) !important;
+  background: transparent !important;
+  color: var(--text-faint) !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+}
+
+.my-nt-modal button.my-nt-water-chip-del:hover {
+  color: var(--color-red, #d85b57) !important;
+  background: color-mix(in oklab, var(--color-red, #d85b57) 14%, transparent) !important;
 }
 
 .my-nt-Suggest-list {
@@ -1007,15 +1219,44 @@ body.is-tablet .modal.my-nt-modal-container {
   --my-nt-hit: 42px;
 }
 
-body.is-mobile .my-nt-modal button.my-nt-food-chip,
-body.is-tablet .my-nt-modal button.my-nt-food-chip,
+body.is-mobile .my-nt-modal button.my-nt-fluid-type-btn,
+body.is-tablet .my-nt-modal button.my-nt-fluid-type-btn,
+body.is-mobile .my-nt-modal button.my-nt-fluid-amt-btn,
+body.is-tablet .my-nt-modal button.my-nt-fluid-amt-btn,
 body.is-mobile .my-nt-modal button.my-nt-btn,
 body.is-tablet .my-nt-modal button.my-nt-btn,
 body.is-mobile .my-nt-modal button.my-nt-suggest-item,
 body.is-tablet .my-nt-modal button.my-nt-suggest-item {
   height: 36px !important;
   min-height: 36px !important;
-  padding: 0 14px !important;
+  padding: 0 13px !important;
+}
+
+body.is-mobile .my-nt-fluid-custom,
+body.is-tablet .my-nt-fluid-custom {
+  height: 36px;
+}
+
+body.is-mobile .my-nt-modal button.my-nt-fluid-add-btn,
+body.is-tablet .my-nt-modal button.my-nt-fluid-add-btn {
+  width: 30px !important;
+  min-width: 30px !important;
+  height: 30px !important;
+  min-height: 30px !important;
+}
+
+body.is-mobile .my-nt-water-chip,
+body.is-tablet .my-nt-water-chip {
+  height: 34px;
+  padding: 0 5px 0 11px;
+}
+
+body.is-mobile .my-nt-modal button.my-nt-water-chip-del,
+body.is-tablet .my-nt-modal button.my-nt-water-chip-del {
+  width: 28px !important;
+  min-width: 28px !important;
+  height: 28px !important;
+  min-height: 28px !important;
 }
 
 body.is-mobile .my-nt-modal button.my-nt-icon-btn,
@@ -1075,9 +1316,8 @@ body.is-tablet .my-nt-modal button.my-nt-meal-del {
     padding-right: 14px !important;
   }
 
-  .my-nt-food-chips {
-    flex-wrap: nowrap;
-    overflow-x: auto;
+  .my-nt-fluid-custom {
+    margin-left: 0;
   }
 }
 

@@ -3,26 +3,33 @@ import type MyNutritionTrackerPlugin from "./main";
 import {
   DIARY_KEYS,
   DailyMacrosSummary,
+  DailyWaterSummary,
+  FLUID_PRESETS,
+  FluidPreset,
   FoodItem,
   FoodQuality,
   HEALTH_GOAL_MODE_LABELS,
+  LoggedFluidEntry,
   LoggedMealEntry,
+  WATER_QUICK_AMOUNTS,
   inferFoodQuality,
 } from "./types";
 import {
+  appendFluidToDiary,
   appendMealToDiary,
+  deleteFluidFromDiary,
   deleteMealFromDiary,
   evaluateDietCompletion,
   findDiaryFileForDate,
   formatDateRu,
   getDietThresholdPercent,
+  parseFluidsFromDiaryContent,
   parseMealsFromDiaryContent,
   sumDailyMacros,
+  sumDailyWater,
   syncMacrosToDiaryFrontmatter,
   todayLocalISO,
 } from "./diary";
-
-const QUICK_CHIPS_LIMIT = 8;
 
 export interface OpenNutritionOptions {
   dateISO?: string;
@@ -30,6 +37,16 @@ export interface OpenNutritionOptions {
 
 function round1(n: number): number {
   return Math.round(n * 10) / 10;
+}
+
+function getFluidPresetById(id: string): FluidPreset {
+  return (
+    FLUID_PRESETS.find((p) => p.id === id) ?? {
+      id: "water",
+      label: "Вода",
+      factor: 1,
+    }
+  );
 }
 
 export class NutritionTrackerModal extends Modal {
@@ -45,6 +62,11 @@ private isEditingGoal = false;
   private goalDraftStr = "";
   private confirmDeleteFoodId: string | null = null;
   private isDeletingMeal = false;
+
+  private selectedFluidId = "water";
+  private customFluidMlStr = "";
+  private isSubmittingFluid = false;
+  private isDeletingFluid = false;
 
   private isCreateFoodOpen = false;
   private editingFoodId: string | null = null;
@@ -164,18 +186,25 @@ private isEditingGoal = false;
       this.dateISO
     );
     let loggedEntries: LoggedMealEntry[] = [];
+    let loggedFluids: LoggedFluidEntry[] = [];
     let yamlFallbackKcal: number | null = null;
+    let yamlFallbackWaterMl: number | null = null;
 
     if (diaryFile) {
       try {
         const content = await this.app.vault.read(diaryFile);
         loggedEntries = parseMealsFromDiaryContent(content);
+        loggedFluids = parseFluidsFromDiaryContent(content);
       } catch {
         loggedEntries = [];
+        loggedFluids = [];
       }
       const fm = this.app.metadataCache.getFileCache(diaryFile)?.frontmatter;
       if (fm && typeof fm[DIARY_KEYS.caloriesKcal] === "number") {
         yamlFallbackKcal = fm[DIARY_KEYS.caloriesKcal] as number;
+      }
+      if (fm && typeof fm[DIARY_KEYS.waterMl] === "number") {
+        yamlFallbackWaterMl = fm[DIARY_KEYS.waterMl] as number;
       }
     }
 
@@ -184,10 +213,16 @@ private isEditingGoal = false;
       totals.kcal = Math.round(yamlFallbackKcal);
     }
 
+    const waterTotals = sumDailyWater(loggedFluids);
+    if (loggedFluids.length === 0 && yamlFallbackWaterMl !== null) {
+      waterTotals.waterMl = Math.round(yamlFallbackWaterMl);
+      waterTotals.volumeMl = Math.round(yamlFallbackWaterMl);
+    }
+
     this.renderHeader(diaryFile);
-    this.renderSummary(totals, diaryFile, loggedEntries);
+    this.renderSummary(totals, waterTotals, diaryFile, loggedEntries);
     this.renderAdder();
-    this.renderLoggedMeals(loggedEntries, diaryFile);
+    this.renderLoggedMeals(loggedEntries, loggedFluids, diaryFile);
   }
 
 private renderHeader(diaryFile: ReturnType<typeof findDiaryFileForDate>): void {
@@ -222,6 +257,7 @@ private renderHeader(diaryFile: ReturnType<typeof findDiaryFileForDate>): void {
 
   private renderSummary(
     totals: DailyMacrosSummary,
+    waterTotals: DailyWaterSummary,
     diaryFile: ReturnType<typeof findDiaryFileForDate>,
     loggedEntries: LoggedMealEntry[]
   ): void {
@@ -272,7 +308,7 @@ private renderHeader(diaryFile: ReturnType<typeof findDiaryFileForDate>): void {
     goalTrigger.onclick = () => {
       this.isEditingGoal = !this.isEditingGoal;
       this.goalDraftStr = goal !== null ? String(goal) : "2600";
-      this.renderSummary(totals, diaryFile, loggedEntries);
+      this.renderSummary(totals, waterTotals, diaryFile, loggedEntries);
     };
 
     if (activeMode) {
@@ -503,6 +539,54 @@ const doSaveGoal = async () => {
             : ""
         : ""
     );
+
+    const rawWaterGoal =
+      activeGoalSnap?.targetWaterMl ?? this.plugin.settings.dailyWaterGoalMl;
+    const waterGoal =
+      typeof rawWaterGoal === "number" && rawWaterGoal > 0
+        ? Math.round(rawWaterGoal)
+        : null;
+    const isWaterDone =
+      waterGoal !== null && waterTotals.waterMl >= waterGoal * 0.95;
+
+    const waterSummary = this.summaryEl.createDiv({
+      cls: "my-nt-water-summary",
+      attr: {
+        title:
+          waterTotals.volumeMl > waterTotals.waterMl
+            ? `Всего жидкости: ${waterTotals.volumeMl} мл → в пересчёте на воду: ${waterTotals.waterMl} мл`
+            : "Учёт воды в пересчёте из всех выпитых жидкостей",
+      },
+    });
+    const waterRow = waterSummary.createDiv("my-nt-water-summary-row");
+    const waterLeft = waterRow.createDiv("my-nt-water-summary-left");
+    const dropIcon = waterLeft.createSpan("my-nt-water-icon");
+    setIcon(dropIcon, "droplet");
+    waterLeft.createSpan({ cls: "my-nt-macro-label", text: "Вода" });
+
+    const waterRight = waterRow.createSpan("my-nt-macro-val-wrap");
+    waterRight.createSpan({
+      cls: "my-nt-macro-val" + (isWaterDone ? " is-done" : ""),
+      text: `${waterTotals.waterMl} мл`,
+    });
+    if (waterGoal !== null) {
+      waterRight.createSpan({
+        cls: "my-nt-macro-target",
+        text: `/ ${waterGoal}`,
+      });
+    }
+
+    if (waterGoal !== null) {
+      const wPct = Math.min(
+        100,
+        Math.round((waterTotals.waterMl / waterGoal) * 100)
+      );
+      const wTrack = waterSummary.createDiv("my-nt-water-track");
+      const wFill = wTrack.createDiv(
+        "my-nt-water-fill" + (isWaterDone ? " is-done" : "")
+      );
+      wFill.style.width = `${wPct}%`;
+    }
   }
 
 private renderAdder(): void {
@@ -556,29 +640,8 @@ private renderAdder(): void {
     const renderSearchResults = () => {
       resultsHost.empty();
       const q = this.searchQuery.trim();
+      if (q.length === 0) return;
       const matches = this.plugin.foodStore.getSortedFoods(q);
-
-      if (q.length === 0) {
-        const quickFoods = matches.slice(0, QUICK_CHIPS_LIMIT);
-        if (quickFoods.length === 0) return;
-
-        const chipsEl = resultsHost.createDiv("my-nt-food-chips");
-        for (const f of quickFoods) {
-          const isSelected = f.id === this.selectedFoodId;
-          const chipBtn = chipsEl.createEl("button", {
-            cls: "my-nt-food-chip" + (isSelected ? " is-active" : ""),
-            text: f.name,
-            attr: {
-              type: "button",
-              title: `${f.name} · ${f.defaultGrams || 100} г · ${f.kcalPer100} ккал / 100 г`,
-            },
-          });
-          chipBtn.onclick = () => {
-            this.selectFood(f, true);
-          };
-        }
-        return;
-      }
 
       if (matches.length === 0) {
         const emptyRow = resultsHost.createDiv("my-nt-search-empty");
@@ -653,8 +716,9 @@ private renderAdder(): void {
     if (!activeFood) {
       this.adderEl.createDiv({
         cls: "my-nt-empty",
-        text: "В базе пока нет продуктов. Нажми «＋ Свой продукт» выше.",
+        text: "В базе пока нет продуктов. Нажми «+» справа от поиска.",
       });
+      this.renderFluidAdder();
       return;
     }
 
@@ -848,6 +912,139 @@ const gramLine = portionBox.createDiv("my-nt-gram-line");
     submitBtn.onclick = () => void doSubmitMeal();
 
     updatePortionPreview();
+    this.renderFluidAdder();
+  }
+
+  private renderFluidAdder(): void {
+    const box = this.adderEl.createDiv("my-nt-water-box");
+
+    const head = box.createDiv("my-nt-water-head");
+    const titleEl = head.createDiv("my-nt-water-title");
+    const dropEl = titleEl.createSpan("my-nt-water-icon");
+    setIcon(dropEl, "droplet");
+    titleEl.createSpan({ text: "Жидкость" });
+    const rateEl = head.createSpan("my-nt-water-rate");
+
+    const updateRateHint = () => {
+      const preset = getFluidPresetById(this.selectedFluidId);
+      const customVal = Math.round(
+        Number(this.customFluidMlStr.replace(",", "."))
+      );
+      if (Number.isFinite(customVal) && customVal > 0) {
+        const eq = Math.round(customVal * preset.factor);
+        rateEl.setText(
+          eq === customVal ? `${eq} мл воды` : `${customVal} → ${eq} мл воды`
+        );
+      } else {
+        rateEl.setText(
+          `${preset.label} · ${Math.round(preset.factor * 100)}% воды`
+        );
+      }
+    };
+
+    const typesRow = box.createDiv("my-nt-fluid-types");
+    const typeBtns: Array<{ id: string; btn: HTMLButtonElement }> = [];
+    for (const preset of FLUID_PRESETS) {
+      const btn = typesRow.createEl("button", {
+        cls:
+          "my-nt-fluid-type-btn" +
+          (preset.id === this.selectedFluidId ? " is-active" : ""),
+        text: preset.label,
+        attr: {
+          type: "button",
+          title: `${preset.label} (${Math.round(preset.factor * 100)}% в пересчёте на воду)`,
+        },
+      });
+      btn.onclick = () => {
+        this.selectedFluidId = preset.id;
+        for (const item of typeBtns) {
+          item.btn.toggleClass("is-active", item.id === this.selectedFluidId);
+        }
+        updateRateHint();
+      };
+      typeBtns.push({ id: preset.id, btn });
+    }
+
+    const doLogFluid = async (volumeMl: number) => {
+      if (this.isSubmittingFluid) return;
+      const cleanVol = Math.round(volumeMl);
+      if (!Number.isFinite(cleanVol) || cleanVol <= 0 || cleanVol > 5000) {
+        new Notice("Введи объём от 1 до 5000 мл.");
+        return;
+      }
+      const preset = getFluidPresetById(this.selectedFluidId);
+      const waterMl = Math.max(1, Math.round(cleanVol * preset.factor));
+
+      this.isSubmittingFluid = true;
+      try {
+        await appendFluidToDiary(this.app, this.plugin.settings, this.dateISO, {
+          name: preset.label,
+          volumeMl: cleanVol,
+          waterMl,
+        });
+        this.customFluidMlStr = "";
+        new Notice(
+          waterMl === cleanVol
+            ? `${preset.label}: +${waterMl} мл`
+            : `${preset.label} ${cleanVol} мл → +${waterMl} мл воды`
+        );
+        await this.refreshAll();
+      } catch (err: unknown) {
+        new Notice(
+          "Ошибка записи воды: " +
+            (err instanceof Error ? err.message : String(err))
+        );
+      } finally {
+        this.isSubmittingFluid = false;
+      }
+    };
+
+    const amountsRow = box.createDiv("my-nt-fluid-amounts");
+    for (const amt of WATER_QUICK_AMOUNTS) {
+      const btn = amountsRow.createEl("button", {
+        cls: "my-nt-fluid-amt-btn",
+        text: `+${amt}`,
+        attr: { type: "button", title: `Добавить ${amt} мл` },
+      });
+      btn.onclick = () => void doLogFluid(amt);
+    }
+
+    const customWrap = amountsRow.createDiv("my-nt-fluid-custom");
+    const customInp = customWrap.createEl("input", {
+      cls: "my-nt-fluid-input",
+      attr: {
+        type: "number",
+        inputmode: "numeric",
+        min: "10",
+        max: "5000",
+        step: "50",
+        placeholder: "мл",
+        value: this.customFluidMlStr,
+      },
+    });
+    customInp.oninput = () => {
+      this.customFluidMlStr = customInp.value;
+      updateRateHint();
+    };
+    const submitCustom = () => {
+      const val = Number(customInp.value.replace(",", "."));
+      void doLogFluid(val);
+    };
+    customInp.onkeydown = (e: KeyboardEvent) => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        submitCustom();
+      }
+    };
+
+    const addCustomBtn = customWrap.createEl("button", {
+      cls: "my-nt-fluid-add-btn",
+      attr: { type: "button", title: "Добавить указанный объём" },
+    });
+    setIcon(addCustomBtn, "plus");
+    addCustomBtn.onclick = submitCustom;
+
+    updateRateHint();
   }
 
   private renderCreateFoodDrawer(): void {
@@ -1029,6 +1226,7 @@ const saved = this.plugin.foodStore.upsertFood({
 
   private renderLoggedMeals(
     entries: LoggedMealEntry[],
+    fluidEntries: LoggedFluidEntry[],
     _diaryFile: ReturnType<typeof findDiaryFileForDate>
   ): void {
     this.logEl.empty();
@@ -1038,8 +1236,6 @@ const saved = this.plugin.foodStore.upsertFood({
       cls: "my-nt-section-title",
       text: entries.length > 0 ? `Съедено · ${entries.length}` : "Съедено",
     });
-
-    if (entries.length === 0) return;
 
     const listEl = this.logEl.createDiv("my-nt-meals-list");
     entries.forEach((e) => {
@@ -1085,6 +1281,60 @@ delBtn.onclick = async () => {
           await this.refreshAll();
         } finally {
           this.isDeletingMeal = false;
+        }
+      };
+    });
+
+    if (fluidEntries.length === 0) return;
+
+    const waterTotals = sumDailyWater(fluidEntries);
+    const waterLog = this.logEl.createDiv("my-nt-water-log");
+    const waterHead = waterLog.createDiv("my-nt-water-log-head");
+    waterHead.createSpan({
+      cls: "my-nt-section-title",
+      text: `Жидкость · ${fluidEntries.length}`,
+    });
+    waterHead.createSpan({
+      cls: "my-nt-water-rate",
+      text:
+        waterTotals.volumeMl !== waterTotals.waterMl
+          ? `${waterTotals.volumeMl} → ${waterTotals.waterMl} мл воды`
+          : `${waterTotals.waterMl} мл`,
+    });
+
+    const chipsWrap = waterLog.createDiv("my-nt-water-log-list");
+    fluidEntries.forEach((f) => {
+      const chip = chipsWrap.createDiv("my-nt-water-chip");
+      if (f.timeStr) {
+        chip.createSpan({ cls: "my-nt-water-chip-time", text: f.timeStr });
+      }
+      chip.createSpan({ cls: "my-nt-water-chip-name", text: f.name });
+      chip.createSpan({
+        cls: "my-nt-water-chip-val",
+        text:
+          f.volumeMl === f.waterMl
+            ? `${f.volumeMl} мл`
+            : `${f.volumeMl}→${f.waterMl}`,
+      });
+      const delBtn = chip.createEl("button", {
+        cls: "my-nt-water-chip-del",
+        attr: { type: "button", title: "Удалить запись жидкости" },
+      });
+      setIcon(delBtn, "x");
+      delBtn.onclick = async () => {
+        if (this.isDeletingFluid) return;
+        this.isDeletingFluid = true;
+        delBtn.disabled = true;
+        try {
+          await deleteFluidFromDiary(
+            this.app,
+            this.plugin.settings,
+            this.dateISO,
+            f.lineIndex
+          );
+          await this.refreshAll();
+        } finally {
+          this.isDeletingFluid = false;
         }
       };
     });

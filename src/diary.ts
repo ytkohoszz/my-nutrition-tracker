@@ -2,17 +2,23 @@ import { App, TFile, normalizePath } from "obsidian";
 import {
   DIARY_KEYS,
   DailyMacrosSummary,
+  DailyWaterSummary,
   HEALTH_GOAL_FILE_PATH,
   HealthGoalMode,
   HealthGoalSnapshot,
+  LoggedFluidEntry,
   LoggedMealEntry,
   MANUAL_HABITS_PREFIX,
   NUTRITION_SECTION_HEADING,
   NutritionPluginSettings,
+  WATER_SECTION_HEADING,
 } from "./types";
 
 const MEAL_LINE_REGEX =
   /^-\s*(?:(\d{2}:\d{2})\s*·\s*)?(.+?)\s*·\s*([0-9]+(?:[.,][0-9]+)?)\s*г(?:\s*\([^)]*\))?\s*·\s*([0-9]+(?:[.,][0-9]+)?)\s*ккал\s*·\s*Б:\s*([0-9]+(?:[.,][0-9]+)?)\s*·\s*Ж:\s*([0-9]+(?:[.,][0-9]+)?)\s*·\s*У:\s*([0-9]+(?:[.,][0-9]+)?)\s*$/i;
+
+const FLUID_LINE_REGEX =
+  /^-\s*(?:(\d{1,2}:\d{2})\s*·\s*)?(.+?)\s*·\s*([0-9]+(?:[.,][0-9]+)?)\s*мл(?:\s*·\s*=\s*([0-9]+(?:[.,][0-9]+)?)\s*мл(?:\s*воды)?)?\s*$/i;
 
 function round1(n: number): number {
   return Math.round(n * 10) / 10;
@@ -311,6 +317,7 @@ export async function loadHealthGoalSnapshot(
       targetProteinG: toPos(parsed.targetProteinG),
       targetFatMaxG: toPos(parsed.targetFatMaxG),
       targetCarbsG: toPos(parsed.targetCarbsG),
+      targetWaterMl: toPos(parsed.targetWaterMl),
       updatedAt:
         typeof parsed.updatedAt === "string" ? parsed.updatedAt : undefined,
     };
@@ -470,6 +477,177 @@ export async function appendMealToDiary(
     true,
     healthGoal
   );
+}
+
+function findWaterSectionBounds(lines: string[]): {
+  headingIdx: number;
+  endIdx: number;
+} | null {
+  let headingIdx = -1;
+  for (let i = 0; i < lines.length; i++) {
+    const trimmed = (lines[i] ?? "").trim();
+    if (/^##\s+Вода\s*$/i.test(trimmed)) {
+      headingIdx = i;
+      break;
+    }
+  }
+  if (headingIdx === -1) return null;
+
+  let endIdx = lines.length;
+  for (let i = headingIdx + 1; i < lines.length; i++) {
+    const trimmed = (lines[i] ?? "").trim();
+    if (/^#{1,2}\s+\S/.test(trimmed)) {
+      endIdx = i;
+      break;
+    }
+  }
+  return { headingIdx, endIdx };
+}
+
+export function parseFluidsFromDiaryContent(
+  content: string
+): LoggedFluidEntry[] {
+  const lines = content.split(/\r?\n/);
+  const bounds = findWaterSectionBounds(lines);
+  if (!bounds) return [];
+
+  const entries: LoggedFluidEntry[] = [];
+  for (let i = bounds.headingIdx + 1; i < bounds.endIdx; i++) {
+    const line = (lines[i] ?? "").trim();
+    if (!line.startsWith("-")) continue;
+    const m = line.match(FLUID_LINE_REGEX);
+    if (!m) continue;
+
+    const timeStr = (m[1] ?? "").trim();
+    const name = (m[2] ?? "").trim();
+    const volumeMl = Number((m[3] ?? "0").replace(",", "."));
+    const rawWaterMl = m[4] ? Number(m[4].replace(",", ".")) : volumeMl;
+
+    if (!name || !Number.isFinite(volumeMl) || volumeMl <= 0) continue;
+    const waterMl =
+      Number.isFinite(rawWaterMl) && rawWaterMl > 0 ? rawWaterMl : volumeMl;
+
+    entries.push({
+      lineIndex: i,
+      timeStr,
+      name,
+      volumeMl: Math.round(volumeMl),
+      waterMl: Math.round(waterMl),
+    });
+  }
+  return entries;
+}
+
+export function sumDailyWater(entries: LoggedFluidEntry[]): DailyWaterSummary {
+  let volumeMl = 0;
+  let waterMl = 0;
+  for (const e of entries) {
+    volumeMl += e.volumeMl;
+    waterMl += e.waterMl;
+  }
+  return {
+    volumeMl: Math.round(volumeMl),
+    waterMl: Math.round(waterMl),
+    count: entries.length,
+  };
+}
+
+export function formatFluidMarkdownLine(entry: {
+  timeStr: string;
+  name: string;
+  volumeMl: number;
+  waterMl: number;
+}): string {
+  return `- ${entry.timeStr} · ${entry.name} · ${Math.round(entry.volumeMl)} мл · = ${Math.round(entry.waterMl)} мл воды`;
+}
+
+export async function syncWaterToDiaryFrontmatter(
+  app: App,
+  diaryFile: TFile,
+  entries: LoggedFluidEntry[],
+  allowClearWhenEmpty = false
+): Promise<DailyWaterSummary> {
+  const totals = sumDailyWater(entries);
+  if (entries.length === 0 && !allowClearWhenEmpty) {
+    return totals;
+  }
+
+  await app.fileManager.processFrontMatter(
+    diaryFile,
+    (fm: Record<string, unknown>) => {
+      if (entries.length === 0) {
+        delete fm[DIARY_KEYS.waterMl];
+      } else {
+        fm[DIARY_KEYS.waterMl] = totals.waterMl;
+      }
+    }
+  );
+
+  return totals;
+}
+
+export async function appendFluidToDiary(
+  app: App,
+  settings: NutritionPluginSettings,
+  dateISO: string,
+  fluid: {
+    name: string;
+    volumeMl: number;
+    waterMl: number;
+  }
+): Promise<void> {
+  const file = await getOrCreateDiaryFile(app, settings, dateISO);
+  const raw = await app.vault.read(file);
+  const lines = raw.split(/\r?\n/);
+  const newLine = formatFluidMarkdownLine({
+    timeStr: currentTimeHHMM(),
+    ...fluid,
+  });
+
+  const bounds = findWaterSectionBounds(lines);
+  if (!bounds) {
+    if (lines.length > 0 && (lines[lines.length - 1] ?? "").trim() !== "") {
+      lines.push("");
+    }
+    lines.push(WATER_SECTION_HEADING, newLine, "");
+  } else {
+    let insertIdx = bounds.endIdx;
+    while (
+      insertIdx > bounds.headingIdx + 1 &&
+      (lines[insertIdx - 1] ?? "").trim() === ""
+    ) {
+      insertIdx--;
+    }
+    lines.splice(insertIdx, 0, newLine);
+  }
+
+  const nextContent = lines.join("\n");
+  await app.vault.modify(file, nextContent);
+
+  const updatedEntries = parseFluidsFromDiaryContent(nextContent);
+  await syncWaterToDiaryFrontmatter(app, file, updatedEntries, true);
+}
+
+export async function deleteFluidFromDiary(
+  app: App,
+  settings: NutritionPluginSettings,
+  dateISO: string,
+  lineIndex: number
+): Promise<void> {
+  const file = findDiaryFileForDate(app, settings, dateISO);
+  if (!file) return;
+
+  const raw = await app.vault.read(file);
+  const lines = raw.split(/\r?\n/);
+  if (lineIndex < 0 || lineIndex >= lines.length) return;
+  if (!FLUID_LINE_REGEX.test((lines[lineIndex] ?? "").trim())) return;
+
+  lines.splice(lineIndex, 1);
+  const nextContent = lines.join("\n");
+  await app.vault.modify(file, nextContent);
+
+  const updatedEntries = parseFluidsFromDiaryContent(nextContent);
+  await syncWaterToDiaryFrontmatter(app, file, updatedEntries, true);
 }
 
 export async function deleteMealFromDiary(

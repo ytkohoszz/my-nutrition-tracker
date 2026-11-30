@@ -5,10 +5,12 @@ export const DIARY_KEYS = {
   proteinG: "белки_г",
   fatG: "жиры_г",
   carbsG: "углеводы_г",
+  waterMl: "вода_мл",
   dietFlag: "диета",
 } as const;
 
 export const NUTRITION_SECTION_HEADING = "## Питание";
+export const WATER_SECTION_HEADING = "## Вода";
 export const MANUAL_HABITS_PREFIX = "dh_today_manual_habits_v1:";
 export const HEALTH_GOAL_FILE_PATH = "_system/health-goal.json";
 
@@ -22,7 +24,39 @@ export interface HealthGoalSnapshot {
   targetProteinG?: number | null;
   targetFatMaxG?: number | null;
   targetCarbsG?: number | null;
+  targetWaterMl?: number | null;
   updatedAt?: string;
+}
+
+export interface FluidPreset {
+  id: string;
+  label: string;
+  factor: number;
+}
+
+export const FLUID_PRESETS: readonly FluidPreset[] = [
+  { id: "water", label: "Вода", factor: 1.0 },
+  { id: "tea", label: "Чай", factor: 0.95 },
+  { id: "coffee", label: "Кофе", factor: 0.8 },
+  { id: "milk", label: "Молоко", factor: 0.9 },
+  { id: "juice", label: "Сок", factor: 0.85 },
+  { id: "other", label: "Другое", factor: 0.8 },
+];
+
+export const WATER_QUICK_AMOUNTS = [150, 200, 250, 300, 500] as const;
+
+export interface LoggedFluidEntry {
+  lineIndex: number;
+  timeStr: string;
+  name: string;
+  volumeMl: number;
+  waterMl: number;
+}
+
+export interface DailyWaterSummary {
+  volumeMl: number;
+  waterMl: number;
+  count: number;
 }
 
 export const HEALTH_GOAL_MODE_LABELS: Record<HealthGoalMode, string> = {
@@ -112,9 +146,11 @@ export interface NutritionPluginSettings {
   foodDbPath: string;
   /** null или 0 означает, что цель отключена (считается только факт) */
   dailyCalorieGoal: number | null;
+  /** Дневная цель воды в мл (null или 0 — отключена) */
+  dailyWaterGoalMl: number | null;
   /** Порог в % от дневной цели для автопроставления диета: true (50–100, по умолчанию 95) */
   dietThresholdPercent: number;
-  /** Автосинхронизация цели калорий и БЖУ из _system/health-goal.json */
+  /** Автосинхронизация цели калорий, БЖУ и воды из _system/health-goal.json */
   syncWithHealthGoal: boolean;
 }
 
@@ -122,6 +158,7 @@ export const DEFAULT_SETTINGS: NutritionPluginSettings = {
   diaryFolder: "Ежедневник",
   foodDbPath: "Знания/База продуктов.json",
   dailyCalorieGoal: 2600,
+  dailyWaterGoalMl: 2500,
   dietThresholdPercent: 95,
   syncWithHealthGoal: true,
 };
