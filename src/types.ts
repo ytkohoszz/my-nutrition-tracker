@@ -13,6 +13,7 @@ export const NUTRITION_SECTION_HEADING = "## Питание";
 export const WATER_SECTION_HEADING = "## Вода";
 export const MANUAL_HABITS_PREFIX = "dh_today_manual_habits_v1:";
 export const HEALTH_GOAL_FILE_PATH = "_system/health-goal.json";
+export const NUTRITION_PLAN_FILE_PATH = "_system/nutrition-plan.json";
 
 export type HealthGoalMode = "cut" | "maintain" | "bulk";
 
@@ -57,6 +58,31 @@ export interface DailyWaterSummary {
   volumeMl: number;
   waterMl: number;
   count: number;
+}
+
+export interface PlannedMealEntry {
+  id: string;
+  foodId?: string;
+  name: string;
+  grams: number;
+  kcal: number;
+  protein: number;
+  fat: number;
+  carbs: number;
+}
+
+export interface NutritionPlanFileData {
+  version: number;
+  byDate: Record<string, PlannedMealEntry[]>;
+}
+
+export function makePlanId(): string {
+  return (
+    "pl_" +
+    Date.now().toString(36) +
+    "_" +
+    Math.random().toString(36).slice(2, 7)
+  );
 }
 
 export const HEALTH_GOAL_MODE_LABELS: Record<HealthGoalMode, string> = {

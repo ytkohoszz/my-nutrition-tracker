@@ -11,10 +11,12 @@ import {
   HEALTH_GOAL_MODE_LABELS,
   LoggedFluidEntry,
   LoggedMealEntry,
+  PlannedMealEntry,
   WATER_QUICK_AMOUNTS,
   inferFoodQuality,
 } from "./types";
 import {
+  addPlannedMeal,
   appendFluidToDiary,
   appendMealToDiary,
   deleteFluidFromDiary,
@@ -23,10 +25,13 @@ import {
   findDiaryFileForDate,
   formatDateRu,
   getDietThresholdPercent,
+  loadPlannedMealsForDate,
   parseFluidsFromDiaryContent,
   parseMealsFromDiaryContent,
+  removePlannedMeal,
   sumDailyMacros,
   sumDailyWater,
+  sumPlannedMacros,
   syncMacrosToDiaryFrontmatter,
   todayLocalISO,
 } from "./diary";
@@ -67,6 +72,7 @@ private isEditingGoal = false;
   private customFluidMlStr = "";
   private isSubmittingFluid = false;
   private isDeletingFluid = false;
+  private isMutatingPlan = false;
 
   private isCreateFoodOpen = false;
   private editingFoodId: string | null = null;
@@ -219,10 +225,27 @@ private isEditingGoal = false;
       waterTotals.volumeMl = Math.round(yamlFallbackWaterMl);
     }
 
+    const plannedEntries = await loadPlannedMealsForDate(
+      this.app,
+      this.dateISO
+    );
+    if (this.closed) return;
+
     this.renderHeader(diaryFile);
-    this.renderSummary(totals, waterTotals, diaryFile, loggedEntries);
+    this.renderSummary(
+      totals,
+      waterTotals,
+      plannedEntries,
+      diaryFile,
+      loggedEntries
+    );
     this.renderAdder();
-    this.renderLoggedMeals(loggedEntries, loggedFluids, diaryFile);
+    this.renderLoggedMeals(
+      loggedEntries,
+      plannedEntries,
+      loggedFluids,
+      diaryFile
+    );
   }
 
 private renderHeader(diaryFile: ReturnType<typeof findDiaryFileForDate>): void {
@@ -258,6 +281,7 @@ private renderHeader(diaryFile: ReturnType<typeof findDiaryFileForDate>): void {
   private renderSummary(
     totals: DailyMacrosSummary,
     waterTotals: DailyWaterSummary,
+    plannedEntries: PlannedMealEntry[],
     diaryFile: ReturnType<typeof findDiaryFileForDate>,
     loggedEntries: LoggedMealEntry[]
   ): void {
@@ -308,7 +332,13 @@ private renderHeader(diaryFile: ReturnType<typeof findDiaryFileForDate>): void {
     goalTrigger.onclick = () => {
       this.isEditingGoal = !this.isEditingGoal;
       this.goalDraftStr = goal !== null ? String(goal) : "2600";
-      this.renderSummary(totals, waterTotals, diaryFile, loggedEntries);
+      this.renderSummary(
+        totals,
+        waterTotals,
+        plannedEntries,
+        diaryFile,
+        loggedEntries
+      );
     };
 
     if (activeMode) {
@@ -355,6 +385,35 @@ private renderHeader(diaryFile: ReturnType<typeof findDiaryFileForDate>): void {
           (isOverLimit ? " is-over" : isDietDone ? " is-done" : ""),
         text: statusText,
         attr: { title: statusTitle },
+      });
+    }
+
+    const plannedTotals = sumPlannedMacros(plannedEntries);
+    const hasPlan = plannedEntries.length > 0 && plannedTotals.kcal > 0;
+    const projectedKcal = totals.kcal + plannedTotals.kcal;
+    const projectedEval =
+      hasPlan && goal !== null
+        ? evaluateDietCompletion(
+            projectedKcal,
+            goal,
+            thresholdPercent,
+            activeMode
+          )
+        : null;
+
+    if (hasPlan) {
+      kcalRow.createSpan({
+        cls:
+          "my-nt-plan-pill" +
+          (projectedEval?.isOverLimit
+            ? " is-over"
+            : projectedEval?.isDone
+              ? " is-done"
+              : ""),
+        text: `план +${plannedTotals.kcal} → ${projectedKcal}`,
+        attr: {
+          title: `Если съешь запланированное (${plannedEntries.length} поз.), за день выйдет ${projectedKcal} ккал`,
+        },
       });
     }
 
@@ -475,6 +534,20 @@ const doSaveGoal = async () => {
     if (goal !== null) {
       const pct = Math.min(100, Math.round((totals.kcal / goal) * 100));
       const track = this.summaryEl.createDiv("my-nt-progress-track");
+
+      if (hasPlan) {
+        const projPct = Math.min(100, Math.round((projectedKcal / goal) * 100));
+        const planFill = track.createDiv(
+          "my-nt-progress-plan" +
+            (projectedEval?.isOverLimit
+              ? " is-over"
+              : projectedEval?.isDone
+                ? " is-done"
+                : "")
+        );
+        planFill.style.width = `${projPct}%`;
+      }
+
       const fill = track.createDiv(
         "my-nt-progress-fill" +
           (isOverLimit ? " is-over" : isDietDone ? " is-done" : "")
@@ -492,7 +565,8 @@ const doSaveGoal = async () => {
       label: string,
       val: number,
       targetText?: string,
-      stateCls?: "" | " is-done" | " is-over"
+      stateCls?: "" | " is-done" | " is-over",
+      plannedDelta = 0
     ) => {
       const box = macrosGrid.createDiv("my-nt-macro-box");
       box.createSpan({ cls: "my-nt-macro-label", text: label });
@@ -507,6 +581,14 @@ const doSaveGoal = async () => {
           text: targetText,
         });
       }
+      if (plannedDelta > 0) {
+        const nextTotal = round1(val + plannedDelta);
+        box.createSpan({
+          cls: "my-nt-macro-plan",
+          text: `+${plannedDelta} → ${nextTotal}`,
+          attr: { title: `В плане: +${plannedDelta} г (итого ${nextTotal} г)` },
+        });
+      }
     };
 
     const pTarget = activeGoalSnap?.targetProteinG ?? null;
@@ -519,13 +601,15 @@ const doSaveGoal = async () => {
       "Белки",
       totals.protein,
       pTarget ? `/ ≥${pTarget}` : undefined,
-      pTarget && totals.protein >= pTarget * 0.95 ? " is-done" : ""
+      pTarget && totals.protein >= pTarget * 0.95 ? " is-done" : "",
+      plannedTotals.protein
     );
     addMacroPill(
       "Жиры",
       totals.fat,
       fMax ? `/ ≤${fMax}` : undefined,
-      fMax && totals.fat > fMax * 1.05 ? " is-over" : ""
+      fMax && totals.fat > fMax * 1.05 ? " is-over" : "",
+      plannedTotals.fat
     );
     addMacroPill(
       "Углеводы",
@@ -537,7 +621,8 @@ const doSaveGoal = async () => {
           : activeMode === "bulk" && totals.carbs >= cTarget * 0.95
             ? " is-done"
             : ""
-        : ""
+        : "",
+      plannedTotals.carbs
     );
 
     const rawWaterGoal =
@@ -846,10 +931,21 @@ const gramLine = portionBox.createDiv("my-nt-gram-line");
     gramPill.createSpan({ cls: "my-nt-gram-unit", text: "г" });
 
     const previewEl = gramLine.createSpan({ cls: "my-nt-portion-preview" });
-    const submitBtn = this.adderEl.createEl("button", {
+    const submitRow = this.adderEl.createDiv("my-nt-submit-row");
+    const submitBtn = submitRow.createEl("button", {
       cls: "mod-cta my-nt-primary-btn",
       attr: { type: "button" },
     });
+    const planBtn = submitRow.createEl("button", {
+      cls: "my-nt-plan-btn",
+      attr: {
+        type: "button",
+        title: "Добавить в план на день (не пойдёт в итог, пока не отметишь съеденным)",
+      },
+    });
+    const planBtnIcon = planBtn.createSpan("my-nt-plan-btn-icon");
+    setIcon(planBtnIcon, "clock");
+    planBtn.createSpan({ text: "В план" });
 
     const updatePortionPreview = () => {
       const effGrams = round1(Math.max(0, this.gramsInputVal || 0));
@@ -877,6 +973,7 @@ const gramLine = portionBox.createDiv("my-nt-gram-line");
       const calc = this.calculatePortionMacros(activeFood, effGrams);
 
       submitBtn.disabled = true;
+      planBtn.disabled = true;
       try {
         await appendMealToDiary(
           this.app,
@@ -900,6 +997,43 @@ const gramLine = portionBox.createDiv("my-nt-gram-line");
             (err instanceof Error ? err.message : String(err))
         );
         submitBtn.disabled = false;
+        planBtn.disabled = false;
+      }
+    };
+
+    const doAddToPlan = async () => {
+      if (this.isMutatingPlan || planBtn.disabled) return;
+      const effGrams = round1(Number(gInp.value.replace(",", ".")) || 0);
+      if (!Number.isFinite(effGrams) || effGrams <= 0) {
+        new Notice("Введи количество граммов больше 0.");
+        gInp.focus();
+        return;
+      }
+      const calc = this.calculatePortionMacros(activeFood, effGrams);
+
+      this.isMutatingPlan = true;
+      submitBtn.disabled = true;
+      planBtn.disabled = true;
+      try {
+        await addPlannedMeal(this.app, this.dateISO, {
+          foodId: activeFood.id,
+          name: activeFood.name,
+          grams: effGrams,
+          ...calc,
+        });
+        new Notice(
+          `В плане: ${activeFood.name} (${effGrams} г · +${calc.kcal} ккал)`
+        );
+        await this.refreshAll();
+      } catch (err: unknown) {
+        new Notice(
+          "Ошибка сохранения плана: " +
+            (err instanceof Error ? err.message : String(err))
+        );
+        submitBtn.disabled = false;
+        planBtn.disabled = false;
+      } finally {
+        this.isMutatingPlan = false;
       }
     };
 
@@ -910,6 +1044,7 @@ const gramLine = portionBox.createDiv("my-nt-gram-line");
       }
     };
     submitBtn.onclick = () => void doSubmitMeal();
+    planBtn.onclick = () => void doAddToPlan();
 
     updatePortionPreview();
     this.renderFluidAdder();
@@ -1226,6 +1361,7 @@ const saved = this.plugin.foodStore.upsertFood({
 
   private renderLoggedMeals(
     entries: LoggedMealEntry[],
+    plannedEntries: PlannedMealEntry[],
     fluidEntries: LoggedFluidEntry[],
     _diaryFile: ReturnType<typeof findDiaryFileForDate>
   ): void {
@@ -1236,6 +1372,97 @@ const saved = this.plugin.foodStore.upsertFood({
       cls: "my-nt-section-title",
       text: entries.length > 0 ? `Съедено · ${entries.length}` : "Съедено",
     });
+
+    if (plannedEntries.length > 0) {
+      const planTotals = sumPlannedMacros(plannedEntries);
+      head.createSpan({
+        cls: "my-nt-plan-head-meta",
+        text: `План · ${plannedEntries.length} · +${planTotals.kcal} ккал`,
+      });
+
+      const planList = this.logEl.createDiv("my-nt-plan-list");
+      plannedEntries.forEach((p) => {
+        const row = planList.createDiv("my-nt-plan-row");
+
+        row.createSpan({
+          cls: "my-nt-plan-tag",
+          text: "План",
+        });
+
+        const main = row.createDiv("my-nt-meal-main");
+        main.createDiv({ cls: "my-nt-meal-name", text: p.name });
+        main.createDiv({
+          cls: "my-nt-meal-sub",
+          text: `${p.grams} г · Б ${p.protein} · Ж ${p.fat} · У ${p.carbs}`,
+        });
+
+        const right = row.createDiv("my-nt-meal-right");
+        right.createSpan({
+          cls: "my-nt-plan-kcal",
+          text: `+${p.kcal} ккал`,
+        });
+
+        const confirmBtn = right.createEl("button", {
+          cls: "my-nt-plan-confirm",
+          attr: { type: "button", title: "Отметить съеденным" },
+        });
+        setIcon(confirmBtn, "check");
+        confirmBtn.onclick = async () => {
+          if (this.isMutatingPlan) return;
+          this.isMutatingPlan = true;
+          confirmBtn.disabled = true;
+          try {
+            await appendMealToDiary(
+              this.app,
+              this.plugin.settings,
+              this.dateISO,
+              {
+                name: p.name,
+                grams: p.grams,
+                kcal: p.kcal,
+                protein: p.protein,
+                fat: p.fat,
+                carbs: p.carbs,
+              },
+              this.plugin.settings.syncWithHealthGoal
+                ? this.plugin.healthGoal
+                : null
+            );
+            if (p.foodId) {
+              this.plugin.foodStore.recordFoodUsage(p.foodId, p.grams);
+            }
+            await removePlannedMeal(this.app, this.dateISO, p.id);
+            new Notice(`Съедено: ${p.name} (${p.grams} г · ${p.kcal} ккал)`);
+            await this.refreshAll();
+          } catch (err: unknown) {
+            new Notice(
+              "Ошибка подтверждения плана: " +
+                (err instanceof Error ? err.message : String(err))
+            );
+            confirmBtn.disabled = false;
+          } finally {
+            this.isMutatingPlan = false;
+          }
+        };
+
+        const delBtn = right.createEl("button", {
+          cls: "my-nt-meal-del",
+          attr: { type: "button", title: "Убрать из плана" },
+        });
+        setIcon(delBtn, "x");
+        delBtn.onclick = async () => {
+          if (this.isMutatingPlan) return;
+          this.isMutatingPlan = true;
+          delBtn.disabled = true;
+          try {
+            await removePlannedMeal(this.app, this.dateISO, p.id);
+            await this.refreshAll();
+          } finally {
+            this.isMutatingPlan = false;
+          }
+        };
+      });
+    }
 
     const listEl = this.logEl.createDiv("my-nt-meals-list");
     entries.forEach((e) => {

@@ -9,9 +9,13 @@ import {
   LoggedFluidEntry,
   LoggedMealEntry,
   MANUAL_HABITS_PREFIX,
+  NUTRITION_PLAN_FILE_PATH,
   NUTRITION_SECTION_HEADING,
+  NutritionPlanFileData,
   NutritionPluginSettings,
+  PlannedMealEntry,
   WATER_SECTION_HEADING,
+  makePlanId,
 } from "./types";
 
 const MEAL_LINE_REGEX =
@@ -626,6 +630,146 @@ export async function appendFluidToDiary(
 
   const updatedEntries = parseFluidsFromDiaryContent(nextContent);
   await syncWaterToDiaryFrontmatter(app, file, updatedEntries, true);
+}
+
+function sanitizePlannedMeal(raw: unknown): PlannedMealEntry | null {
+  if (!raw || typeof raw !== "object") return null;
+  const r = raw as Record<string, unknown>;
+  const name = typeof r.name === "string" ? r.name.trim() : "";
+  const grams = Number(r.grams);
+  const kcal = Number(r.kcal);
+  const protein = Number(r.protein);
+  const fat = Number(r.fat);
+  const carbs = Number(r.carbs);
+  if (!name || !Number.isFinite(grams) || grams <= 0) return null;
+
+  return {
+    id: typeof r.id === "string" && r.id.trim() ? r.id.trim() : makePlanId(),
+    foodId: typeof r.foodId === "string" && r.foodId.trim() ? r.foodId.trim() : undefined,
+    name,
+    grams: round1(grams),
+    kcal: Number.isFinite(kcal) && kcal >= 0 ? Math.round(kcal) : 0,
+    protein: Number.isFinite(protein) && protein >= 0 ? round1(protein) : 0,
+    fat: Number.isFinite(fat) && fat >= 0 ? round1(fat) : 0,
+    carbs: Number.isFinite(carbs) && carbs >= 0 ? round1(carbs) : 0,
+  };
+}
+
+async function readNutritionPlanFile(app: App): Promise<NutritionPlanFileData> {
+  const empty: NutritionPlanFileData = { version: 1, byDate: {} };
+  try {
+    const adapter = app.vault.adapter;
+    const path = normalizePath(NUTRITION_PLAN_FILE_PATH);
+    if (!(await adapter.exists(path))) return empty;
+    const raw = await adapter.read(path);
+    const parsed = JSON.parse(raw) as Partial<NutritionPlanFileData>;
+    if (!parsed || typeof parsed !== "object" || !parsed.byDate || typeof parsed.byDate !== "object") {
+      return empty;
+    }
+    const cleanByDate: Record<string, PlannedMealEntry[]> = {};
+    for (const [dateKey, list] of Object.entries(parsed.byDate)) {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(dateKey) || !Array.isArray(list)) continue;
+      const valid = list
+        .map(sanitizePlannedMeal)
+        .filter((x): x is PlannedMealEntry => x !== null);
+      if (valid.length > 0) cleanByDate[dateKey] = valid;
+    }
+    return { version: 1, byDate: cleanByDate };
+  } catch {
+    return empty;
+  }
+}
+
+async function writeNutritionPlanFile(
+  app: App,
+  data: NutritionPlanFileData
+): Promise<void> {
+  const cutoffDate = new Date();
+  cutoffDate.setDate(cutoffDate.getDate() - 14);
+  const p = (n: number) => String(n).padStart(2, "0");
+  const cutoffISO = `${cutoffDate.getFullYear()}-${p(cutoffDate.getMonth() + 1)}-${p(cutoffDate.getDate())}`;
+
+  const pruned: Record<string, PlannedMealEntry[]> = {};
+  for (const [dateKey, list] of Object.entries(data.byDate)) {
+    if (dateKey >= cutoffISO && list.length > 0) {
+      pruned[dateKey] = list;
+    }
+  }
+
+  await ensureFolder(app, "_system");
+  const path = normalizePath(NUTRITION_PLAN_FILE_PATH);
+  await app.vault.adapter.write(
+    path,
+    JSON.stringify({ version: 1, byDate: pruned }, null, 2)
+  );
+}
+
+export async function loadPlannedMealsForDate(
+  app: App,
+  dateISO: string
+): Promise<PlannedMealEntry[]> {
+  const data = await readNutritionPlanFile(app);
+  return data.byDate[dateISO] ?? [];
+}
+
+export async function addPlannedMeal(
+  app: App,
+  dateISO: string,
+  meal: Omit<PlannedMealEntry, "id">
+): Promise<PlannedMealEntry> {
+  const data = await readNutritionPlanFile(app);
+  const created: PlannedMealEntry = {
+    id: makePlanId(),
+    foodId: meal.foodId,
+    name: meal.name,
+    grams: round1(meal.grams),
+    kcal: Math.round(meal.kcal),
+    protein: round1(meal.protein),
+    fat: round1(meal.fat),
+    carbs: round1(meal.carbs),
+  };
+  const current = data.byDate[dateISO] ?? [];
+  data.byDate[dateISO] = [...current, created];
+  await writeNutritionPlanFile(app, data);
+  return created;
+}
+
+export async function removePlannedMeal(
+  app: App,
+  dateISO: string,
+  planId: string
+): Promise<void> {
+  const data = await readNutritionPlanFile(app);
+  const current = data.byDate[dateISO];
+  if (!current) return;
+  const next = current.filter((item) => item.id !== planId);
+  if (next.length > 0) {
+    data.byDate[dateISO] = next;
+  } else {
+    delete data.byDate[dateISO];
+  }
+  await writeNutritionPlanFile(app, data);
+}
+
+export function sumPlannedMacros(
+  entries: PlannedMealEntry[]
+): DailyMacrosSummary {
+  let kcal = 0;
+  let protein = 0;
+  let fat = 0;
+  let carbs = 0;
+  for (const e of entries) {
+    kcal += e.kcal;
+    protein += e.protein;
+    fat += e.fat;
+    carbs += e.carbs;
+  }
+  return {
+    kcal: Math.round(kcal),
+    protein: round1(protein),
+    fat: round1(fat),
+    carbs: round1(carbs),
+  };
 }
 
 export async function deleteFluidFromDiary(
