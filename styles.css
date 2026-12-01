@@ -1478,6 +1478,375 @@ body.is-tablet .my-nt-modal button.my-nt-plan-confirm {
   }
 }
 
+/* ---------- Phone only (iPhone / узкий экран; ПК и iPad не затронуты) ---------- */
+body.is-phone .modal-container:has(> .modal.my-nt-modal-container) {
+  padding: 0 !important;
+}
+
+body.is-phone .modal.my-nt-modal-container {
+  --my-nt-hit: 44px;
+  width: 100% !important;
+  max-width: 100% !important;
+  height: 100dvh !important;
+  max-height: 100dvh !important;
+  margin: 0 !important;
+  border-radius: 0 !important;
+  padding: max(12px, var(--safe-area-inset-top, 12px)) 12px
+    max(16px, var(--safe-area-inset-bottom, 16px)) 12px !important;
+}
+
+body.is-phone .modal.my-nt-modal-container > .modal-close-button {
+  top: max(10px, var(--safe-area-inset-top, 10px));
+  right: 10px;
+  width: 36px;
+  height: 36px;
+}
+
+body.is-phone .my-nt-modal {
+  gap: 12px;
+  padding-bottom: 12px;
+  -webkit-overflow-scrolling: touch;
+}
+
+/* Защита от автозума iOS при фокусе в поля ввода */
+body.is-phone .my-nt-modal input[type="search"],
+body.is-phone .my-nt-modal input[type="text"],
+body.is-phone .my-nt-modal input[type="number"] {
+  font-size: 16px !important;
+}
+
+/* Шапка и карточки */
+body.is-phone .my-nt-header {
+  padding: 4px 44px 10px 2px;
+}
+
+body.is-phone .my-nt-title-wrap {
+  flex-wrap: wrap;
+  gap: 4px 8px;
+}
+
+body.is-phone .my-nt-summary-card,
+body.is-phone .my-nt-adder-card,
+body.is-phone .my-nt-log-card {
+  padding: 12px 13px;
+  gap: 10px;
+}
+
+/* Сводка КБЖУ */
+body.is-phone .my-nt-kcal-row {
+  gap: 6px 8px;
+}
+
+body.is-phone .my-nt-kcal-main {
+  flex-wrap: wrap;
+  gap: 4px 6px;
+}
+
+body.is-phone .my-nt-kcal-big {
+  font-size: 1.72rem;
+}
+
+body.is-phone .my-nt-modal button.my-nt-goal-trigger {
+  min-height: 32px !important;
+  padding: 4px 8px !important;
+}
+
+body.is-phone .my-nt-goal-drawer {
+  padding: 10px;
+  gap: 8px;
+}
+
+body.is-phone .my-nt-goal-drawer .my-nt-field-caption {
+  flex: 1 0 100%;
+}
+
+body.is-phone .my-nt-goal-input {
+  flex: 1 1 110px;
+  width: auto !important;
+  height: 40px !important;
+  min-height: 40px !important;
+}
+
+body.is-phone .my-nt-macro-box {
+  padding: 2px 6px;
+  gap: 2px;
+}
+
+body.is-phone .my-nt-macro-box:first-child {
+  padding-left: 0;
+}
+
+body.is-phone .my-nt-macro-box:last-child {
+  padding-right: 0;
+}
+
+body.is-phone .my-nt-macro-val-wrap {
+  flex-wrap: wrap;
+  gap: 1px 4px;
+  white-space: normal;
+}
+
+body.is-phone .my-nt-macro-val {
+  font-size: 0.88rem;
+}
+
+body.is-phone .my-nt-macro-target {
+  font-size: 0.7rem;
+}
+
+body.is-phone .my-nt-macro-plan {
+  font-size: 0.68rem;
+  white-space: normal;
+  line-height: 1.2;
+}
+
+/* Поиск, подсказки и форма создания продукта */
+body.is-phone .my-nt-modal button.my-nt-suggest-item {
+  flex-direction: column !important;
+  align-items: flex-start !important;
+  justify-content: center !important;
+  height: auto !important;
+  min-height: 44px !important;
+  padding: 8px 10px !important;
+  gap: 3px !important;
+}
+
+body.is-phone .my-nt-suggest-name {
+  white-space: normal;
+  line-height: 1.25;
+}
+
+body.is-phone .my-nt-suggest-meta {
+  font-size: 0.74rem;
+  line-height: 1.25;
+}
+
+body.is-phone .my-nt-search-empty {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+}
+
+body.is-phone .my-nt-create-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+body.is-phone .my-nt-create-grid .my-nt-labeled-field:first-child {
+  grid-column: 1 / -1;
+}
+
+body.is-phone .my-nt-drawer-actions {
+  flex-direction: column-reverse;
+  align-items: stretch;
+}
+
+body.is-phone .my-nt-drawer-actions .my-nt-btn {
+  width: 100%;
+  height: 42px !important;
+  min-height: 42px !important;
+}
+
+/* Выбранный продукт, ввод граммов и кнопки отправки */
+body.is-phone .my-nt-portion-box {
+  padding: 11px 12px;
+  gap: 10px;
+}
+
+body.is-phone .my-nt-selected-bar {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+}
+
+body.is-phone .my-nt-selected-name {
+  font-size: 0.94rem;
+  line-height: 1.25;
+}
+
+body.is-phone .my-nt-selected-per100 {
+  font-size: 0.76rem;
+  line-height: 1.3;
+}
+
+body.is-phone .my-nt-selected-tools {
+  justify-content: flex-start;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+body.is-phone .my-nt-selected-tools .my-nt-quality-btn {
+  margin-right: auto;
+}
+
+body.is-phone .my-nt-gram-line {
+  gap: 8px 10px;
+}
+
+body.is-phone .my-nt-gram-pill {
+  height: 44px;
+  padding: 0 12px 0 6px;
+}
+
+body.is-phone .my-nt-modal input.my-nt-step-input {
+  width: 74px !important;
+  height: 36px !important;
+  min-height: 36px !important;
+}
+
+body.is-phone .my-nt-portion-preview {
+  font-size: 0.82rem;
+}
+
+body.is-phone .my-nt-submit-row {
+  gap: 8px;
+}
+
+body.is-phone .my-nt-modal button.my-nt-primary-btn {
+  height: 48px !important;
+  min-height: 48px !important;
+  padding: 0 12px !important;
+  font-size: 0.9rem !important;
+  min-width: 0;
+}
+
+body.is-phone .my-nt-modal button.my-nt-plan-btn {
+  height: 48px !important;
+  min-height: 48px !important;
+  padding: 0 12px !important;
+  font-size: 0.82rem !important;
+}
+
+/* Блок жидкостей */
+body.is-phone .my-nt-water-box {
+  padding: 11px 12px;
+}
+
+body.is-phone .my-nt-water-head {
+  flex-wrap: wrap;
+  gap: 4px 8px;
+}
+
+body.is-phone .my-nt-fluid-types {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+
+body.is-phone .my-nt-modal button.my-nt-fluid-type-btn {
+  width: 100%;
+  height: 38px !important;
+  min-height: 38px !important;
+  padding: 0 6px !important;
+}
+
+body.is-phone .my-nt-fluid-amounts {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 6px;
+}
+
+body.is-phone .my-nt-modal button.my-nt-fluid-amt-btn {
+  width: 100%;
+  height: 38px !important;
+  min-height: 38px !important;
+  padding: 0 2px !important;
+  font-size: 0.78rem !important;
+}
+
+body.is-phone .my-nt-fluid-custom {
+  grid-column: 1 / -1;
+  width: 100%;
+  height: 40px;
+  margin-left: 0;
+  padding: 0 4px 0 12px;
+  justify-content: space-between;
+}
+
+body.is-phone .my-nt-modal input.my-nt-fluid-input {
+  flex: 1 1 auto;
+  width: auto !important;
+  min-width: 0;
+  height: 34px !important;
+  min-height: 34px !important;
+}
+
+body.is-phone .my-nt-modal button.my-nt-fluid-add-btn {
+  width: 32px !important;
+  min-width: 32px !important;
+  height: 32px !important;
+  min-height: 32px !important;
+}
+
+/* Список «Съедено», план и журнал воды — единый скролл и 2-строчные записи */
+body.is-phone .my-nt-section-head {
+  flex-wrap: wrap;
+  gap: 4px 8px;
+}
+
+body.is-phone .my-nt-plan-list,
+body.is-phone .my-nt-water-log {
+  max-height: none;
+  overflow-y: visible;
+}
+
+body.is-phone .my-nt-meal-row,
+body.is-phone .my-nt-plan-row {
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-rows: auto auto;
+  gap: 6px 10px;
+  padding: 10px 2px;
+}
+
+body.is-phone .my-nt-plan-row {
+  padding: 10px;
+}
+
+body.is-phone .my-nt-meal-main {
+  grid-column: 1 / -1;
+  grid-row: 1;
+}
+
+body.is-phone .my-nt-meal-name,
+body.is-phone .my-nt-meal-sub {
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+  line-height: 1.3;
+}
+
+body.is-phone .my-nt-meal-time,
+body.is-phone .my-nt-plan-tag {
+  grid-column: 1;
+  grid-row: 2;
+  align-self: center;
+  padding-top: 0;
+}
+
+body.is-phone .my-nt-meal-right {
+  grid-column: 2;
+  grid-row: 2;
+  justify-self: end;
+  gap: 6px;
+}
+
+body.is-phone .my-nt-meal-kcal {
+  min-width: 0;
+}
+
+body.is-phone .my-nt-modal button.my-nt-meal-del,
+body.is-phone .my-nt-modal button.my-nt-plan-confirm {
+  width: 36px !important;
+  min-width: 36px !important;
+  height: 36px !important;
+  min-height: 36px !important;
+}
+
+body.is-phone .my-nt-water-chip {
+  height: 36px;
+  padding: 0 5px 0 11px;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .my-nt-progress-fill,
   .my-nt-modal button,
