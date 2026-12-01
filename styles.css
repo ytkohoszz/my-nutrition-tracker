@@ -1485,25 +1485,42 @@ body.is-phone .modal-container:has(> .modal.my-nt-modal-container) {
 
 body.is-phone .modal.my-nt-modal-container {
   --my-nt-hit: 44px;
+  --my-nt-safe-top: max(
+    env(safe-area-inset-top, 0px),
+    var(--safe-area-inset-top, 0px)
+  );
+  --my-nt-safe-bottom: max(
+    env(safe-area-inset-bottom, 0px),
+    var(--safe-area-inset-bottom, 0px)
+  );
   width: 100% !important;
   max-width: 100% !important;
   height: 100dvh !important;
   max-height: 100dvh !important;
   margin: 0 !important;
   border-radius: 0 !important;
-  padding: max(12px, var(--safe-area-inset-top, 12px)) 12px
-    max(16px, var(--safe-area-inset-bottom, 16px)) 12px !important;
+  padding: calc(var(--my-nt-safe-top) + 10px) 12px
+    calc(var(--my-nt-safe-bottom) + 14px) 12px !important;
+}
+
+body.is-phone .modal.my-nt-modal-container > .modal-header {
+  display: none !important;
 }
 
 body.is-phone .modal.my-nt-modal-container > .modal-close-button {
-  top: max(10px, var(--safe-area-inset-top, 10px));
-  right: 10px;
-  width: 36px;
-  height: 36px;
+  top: calc(var(--my-nt-safe-top) + 10px) !important;
+  right: 12px !important;
+  width: 36px !important;
+  height: 36px !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
 }
 
 body.is-phone .my-nt-modal {
   gap: 12px;
+  margin-top: 0 !important;
+  padding-top: 0 !important;
   padding-bottom: 12px;
   -webkit-overflow-scrolling: touch;
 }
@@ -1517,7 +1534,11 @@ body.is-phone .my-nt-modal input[type="number"] {
 
 /* Шапка и карточки */
 body.is-phone .my-nt-header {
-  padding: 4px 44px 10px 2px;
+  min-height: 36px;
+  padding: 0 46px 10px 2px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
 }
 
 body.is-phone .my-nt-title-wrap {
@@ -1680,41 +1701,47 @@ body.is-phone .my-nt-selected-tools .my-nt-quality-btn {
 }
 
 body.is-phone .my-nt-gram-line {
-  gap: 8px 10px;
-}
-
-body.is-phone .my-nt-gram-pill {
-  height: 44px;
-  padding: 0 12px 0 6px;
-}
-
-body.is-phone .my-nt-modal input.my-nt-step-input {
-  width: 74px !important;
-  height: 36px !important;
-  min-height: 36px !important;
-}
-
-body.is-phone .my-nt-portion-preview {
-  font-size: 0.82rem;
-}
-
-body.is-phone .my-nt-submit-row {
+  flex-wrap: nowrap;
   gap: 8px;
 }
 
+body.is-phone .my-nt-gram-pill {
+  flex-shrink: 0;
+  height: 42px;
+  padding: 0 10px 0 4px;
+}
+
+body.is-phone .my-nt-modal input.my-nt-step-input {
+  width: 58px !important;
+  height: 34px !important;
+  min-height: 34px !important;
+}
+
+body.is-phone .my-nt-portion-preview {
+  font-size: 0.78rem;
+  text-align: right;
+  white-space: nowrap;
+}
+
+body.is-phone .my-nt-submit-row {
+  gap: 6px;
+}
+
 body.is-phone .my-nt-modal button.my-nt-primary-btn {
-  height: 48px !important;
-  min-height: 48px !important;
-  padding: 0 12px !important;
-  font-size: 0.9rem !important;
+  height: 46px !important;
+  min-height: 46px !important;
+  padding: 0 10px !important;
+  font-size: 0.83rem !important;
   min-width: 0;
+  white-space: nowrap;
 }
 
 body.is-phone .my-nt-modal button.my-nt-plan-btn {
-  height: 48px !important;
-  min-height: 48px !important;
-  padding: 0 12px !important;
-  font-size: 0.82rem !important;
+  height: 46px !important;
+  min-height: 46px !important;
+  padding: 0 11px !important;
+  font-size: 0.8rem !important;
+  gap: 5px !important;
 }
 
 /* Блок жидкостей */
