@@ -16,7 +16,6 @@ import {
   NutritionPlanFileData,
   NutritionPluginSettings,
   PlannedMealEntry,
-  WATER_SECTION_HEADING,
   makePlanId,
 } from "./types";
 
@@ -59,10 +58,10 @@ function patchFrontmatterScalars(
 
   if (match) {
     fmLines = (match[1] ?? "").split(/\r?\n/);
-    bodyRest = content.slice(match[0].length);
+    bodyRest = content.slice((match[0] ?? "").length);
   } else if (emptyMatch) {
     fmLines = [];
-    bodyRest = content.slice(emptyMatch[0].length);
+    bodyRest = content.slice((emptyMatch[0] ?? "").length);
   } else {
     fmLines = [];
     bodyRest = content.length > 0 ? eol + content : "";
@@ -755,6 +754,7 @@ export function parseFluidsFromDiaryContent(
 
     entries.push({
       lineIndex: i,
+      rawLine: line,
       timeStr,
       name,
       volumeMl: Math.round(volumeMl),
@@ -785,80 +785,6 @@ export function formatFluidMarkdownLine(entry: {
   waterMl: number;
 }): string {
   return `- ${entry.timeStr} · ${entry.name} · ${Math.round(entry.volumeMl)} мл · = ${Math.round(entry.waterMl)} мл воды`;
-}
-
-export async function syncWaterToDiaryFrontmatter(
-  app: App,
-  diaryFile: TFile,
-  entries: LoggedFluidEntry[],
-  allowClearWhenEmpty = false,
-  mealWaterMl = 0
-): Promise<DailyWaterSummary> {
-  const totals = sumDailyWater(entries);
-  const combinedWaterMl = totals.waterMl + Math.max(0, Math.round(mealWaterMl));
-  if (entries.length === 0 && mealWaterMl <= 0 && !allowClearWhenEmpty) {
-    return totals;
-  }
-
-  await app.fileManager.processFrontMatter(
-    diaryFile,
-    (fm: Record<string, unknown>) => {
-      if (combinedWaterMl <= 0) {
-        delete fm[DIARY_KEYS.waterMl];
-      } else {
-        fm[DIARY_KEYS.waterMl] = combinedWaterMl;
-      }
-    }
-  );
-
-  return {
-    volumeMl: totals.volumeMl,
-    waterMl: combinedWaterMl,
-    count: totals.count,
-  };
-}
-
-export async function appendFluidToDiary(
-  app: App,
-  settings: NutritionPluginSettings,
-  dateISO: string,
-  fluid: {
-    name: string;
-    volumeMl: number;
-    waterMl: number;
-  }
-): Promise<void> {
-  const file = await getOrCreateDiaryFile(app, settings, dateISO);
-  const raw = await app.vault.read(file);
-  const lines = raw.split(/\r?\n/);
-  const newLine = formatFluidMarkdownLine({
-    timeStr: currentTimeHHMM(),
-    ...fluid,
-  });
-
-  const bounds = findWaterSectionBounds(lines);
-  if (!bounds) {
-    if (lines.length > 0 && (lines[lines.length - 1] ?? "").trim() !== "") {
-      lines.push("");
-    }
-    lines.push(WATER_SECTION_HEADING, newLine, "");
-  } else {
-    let insertIdx = bounds.endIdx;
-    while (
-      insertIdx > bounds.headingIdx + 1 &&
-      (lines[insertIdx - 1] ?? "").trim() === ""
-    ) {
-      insertIdx--;
-    }
-    lines.splice(insertIdx, 0, newLine);
-  }
-
-  const nextContent = lines.join("\n");
-  await app.vault.modify(file, nextContent);
-
-  const updatedEntries = parseFluidsFromDiaryContent(nextContent);
-  const mealWaterMl = sumDailyMicros(parseMealsFromDiaryContent(nextContent)).waterMl;
-  await syncWaterToDiaryFrontmatter(app, file, updatedEntries, true, mealWaterMl);
 }
 
 function sanitizePlannedMeal(raw: unknown): PlannedMealEntry | null {
@@ -899,7 +825,19 @@ function sanitizePlannedMeal(raw: unknown): PlannedMealEntry | null {
   };
 }
 
-async function readNutritionPlanFile(app: App): Promise<NutritionPlanFileData> {
+const planQueue: { tail: Promise<unknown> } = { tail: Promise.resolve() };
+
+function enqueuePlanWrite<T>(task: () => Promise<T>): Promise<T> {
+  const next = planQueue.tail.catch(() => undefined).then(task);
+  planQueue.tail = next;
+  return next;
+}
+
+// strict=true: повреждённый файл не заменяется пустым планом, чтобы не затереть данные при записи
+async function readNutritionPlanFile(
+  app: App,
+  strict = false
+): Promise<NutritionPlanFileData> {
   const empty: NutritionPlanFileData = { version: 1, byDate: {} };
   try {
     const adapter = app.vault.adapter;
@@ -920,6 +858,11 @@ async function readNutritionPlanFile(app: App): Promise<NutritionPlanFileData> {
     }
     return { version: 1, byDate: cleanByDate };
   } catch {
+    if (strict) {
+      throw new Error(
+        `Файл плана ${NUTRITION_PLAN_FILE_PATH} повреждён — исправь его вручную`
+      );
+    }
     return empty;
   }
 }
@@ -961,32 +904,36 @@ export async function addPlannedMeal(
   dateISO: string,
   meal: Omit<PlannedMealEntry, "id">
 ): Promise<PlannedMealEntry> {
-  const data = await readNutritionPlanFile(app);
-  const created: PlannedMealEntry = {
-    id: makePlanId(),
-    foodId: meal.foodId,
-    name: meal.name,
-    grams: round1(meal.grams),
-    ...(meal.unit ? { unit: meal.unit } : {}),
-    kcal: Math.round(meal.kcal),
-    protein: round1(meal.protein),
-    fat: round1(meal.fat),
-    carbs: round1(meal.carbs),
-    ...(typeof meal.waterMl === "number" && meal.waterMl > 0
-      ? { waterMl: Math.round(meal.waterMl) }
-      : {}),
-    ...(typeof meal.sodiumMg === "number"
-      ? { sodiumMg: Math.round(meal.sodiumMg) }
-      : {}),
-    ...(typeof meal.potassiumMg === "number"
-      ? { potassiumMg: Math.round(meal.potassiumMg) }
-      : {}),
-    ...(typeof meal.sugarG === "number" ? { sugarG: round1(meal.sugarG) } : {}),
-  };
-  const current = data.byDate[dateISO] ?? [];
-  data.byDate[dateISO] = [...current, created];
-  await writeNutritionPlanFile(app, data);
-  return created;
+  return enqueuePlanWrite(async () => {
+    const data = await readNutritionPlanFile(app, true);
+    const created: PlannedMealEntry = {
+      id: makePlanId(),
+      foodId: meal.foodId,
+      name: meal.name,
+      grams: round1(meal.grams),
+      ...(meal.unit ? { unit: meal.unit } : {}),
+      kcal: Math.round(meal.kcal),
+      protein: round1(meal.protein),
+      fat: round1(meal.fat),
+      carbs: round1(meal.carbs),
+      ...(typeof meal.waterMl === "number" && meal.waterMl > 0
+        ? { waterMl: Math.round(meal.waterMl) }
+        : {}),
+      ...(typeof meal.sodiumMg === "number"
+        ? { sodiumMg: Math.round(meal.sodiumMg) }
+        : {}),
+      ...(typeof meal.potassiumMg === "number"
+        ? { potassiumMg: Math.round(meal.potassiumMg) }
+        : {}),
+      ...(typeof meal.sugarG === "number"
+        ? { sugarG: round1(meal.sugarG) }
+        : {}),
+    };
+    const current = data.byDate[dateISO] ?? [];
+    data.byDate[dateISO] = [...current, created];
+    await writeNutritionPlanFile(app, data);
+    return created;
+  });
 }
 
 export async function removePlannedMeal(
@@ -994,16 +941,18 @@ export async function removePlannedMeal(
   dateISO: string,
   planId: string
 ): Promise<void> {
-  const data = await readNutritionPlanFile(app);
-  const current = data.byDate[dateISO];
-  if (!current) return;
-  const next = current.filter((item) => item.id !== planId);
-  if (next.length > 0) {
-    data.byDate[dateISO] = next;
-  } else {
-    delete data.byDate[dateISO];
-  }
-  await writeNutritionPlanFile(app, data);
+  await enqueuePlanWrite(async () => {
+    const data = await readNutritionPlanFile(app, true);
+    const current = data.byDate[dateISO];
+    if (!current) return;
+    const next = current.filter((item) => item.id !== planId);
+    if (next.length > 0) {
+      data.byDate[dateISO] = next;
+    } else {
+      delete data.byDate[dateISO];
+    }
+    await writeNutritionPlanFile(app, data);
+  });
 }
 
 export function sumPlannedMacros(
@@ -1031,7 +980,8 @@ export async function deleteFluidFromDiary(
   app: App,
   settings: NutritionPluginSettings,
   dateISO: string,
-  lineIndex: number
+  lineIndex: number,
+  expectedRawLine?: string
 ): Promise<void> {
   const file = findDiaryFileForDate(app, settings, dateISO);
   if (!file) return;
@@ -1040,10 +990,30 @@ export async function deleteFluidFromDiary(
     await app.vault.process(file, (raw) => {
       const eol = raw.includes("\r\n") ? "\r\n" : "\n";
       const lines = raw.split(/\r?\n/);
-      if (lineIndex < 0 || lineIndex >= lines.length) return raw;
-      if (!FLUID_LINE_REGEX.test((lines[lineIndex] ?? "").trim())) return raw;
+      const expectedTrim = expectedRawLine?.trim();
 
-      lines.splice(lineIndex, 1);
+      let targetIdx = -1;
+      if (
+        lineIndex >= 0 &&
+        lineIndex < lines.length &&
+        FLUID_LINE_REGEX.test((lines[lineIndex] ?? "").trim()) &&
+        (!expectedTrim || (lines[lineIndex] ?? "").trim() === expectedTrim)
+      ) {
+        targetIdx = lineIndex;
+      } else if (expectedTrim) {
+        const bounds = findWaterSectionBounds(lines);
+        if (bounds) {
+          for (let i = bounds.headingIdx + 1; i < bounds.endIdx; i++) {
+            if ((lines[i] ?? "").trim() === expectedTrim) {
+              targetIdx = i;
+              break;
+            }
+          }
+        }
+      }
+      if (targetIdx === -1) return raw;
+
+      lines.splice(targetIdx, 1);
       const nextContent = lines.join(eol);
       const updatedFluids = parseFluidsFromDiaryContent(nextContent);
       const mealWaterMl = sumDailyMicros(

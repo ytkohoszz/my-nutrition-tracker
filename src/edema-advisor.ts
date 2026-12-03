@@ -132,7 +132,7 @@ export function analyzeDailyEdemaRisk(params: {
   }
 
   // 4. Компенсация калием
-  if (hasMicroData && kToNaRatio !== null && kToNaRatio < 1.4) {
+  if (hasMicroData && kToNaRatio !== null && kToNaRatio < 1.5) {
     const kLeft = Math.max(0, kGoal - micros.potassiumMg);
     tips.push(
       `Добавь калий (овощи, зелень, банан, творог): сейчас K/Na = ${kToNaRatio} (цель ≥ 1.5, до нормы ${kLeft} мг)`

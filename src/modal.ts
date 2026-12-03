@@ -164,7 +164,6 @@ export class NutritionTrackerModal extends Modal {
     this.vaultModifyRef = this.app.vault.on("modify", (file) => {
       if (this.closed || this.isCreateFoodOpen) return;
       if (
-        this.currentDiaryPath &&
         file.path !== this.currentDiaryPath &&
         !file.path.endsWith(`/${this.dateISO}.md`)
       ) {
@@ -1386,7 +1385,7 @@ private renderAdder(): void {
       head.createSpan({
         cls:
           "my-nt-advisor-ratio" +
-          (report.kToNaRatio < 1.0
+          (report.kToNaRatio < 0.9
             ? " is-critical"
             : report.kToNaRatio < 1.5
               ? " is-warn"
@@ -1829,6 +1828,18 @@ private renderAdder(): void {
         new Notice("Укажи название и калорийность (0 или больше).");
         return;
       }
+      if (!this.editingFoodId) {
+        const lower = name.replace(/\s+/g, " ").toLowerCase();
+        const dup = this.plugin.foodStore
+          .getAllFoods()
+          .some((x) => x.name.trim().toLowerCase() === lower);
+        if (dup) {
+          new Notice(
+            `Продукт «${name}» уже есть в базе — найди его в поиске и отредактируй.`
+          );
+          return;
+        }
+      }
 
       const parseOptNum = (raw: string): number | undefined => {
         const clean = raw.trim().replace(",", ".");
@@ -2005,6 +2016,12 @@ private renderAdder(): void {
           try {
             await removePlannedMeal(this.app, this.dateISO, p.id);
             await this.refreshAll();
+          } catch (err: unknown) {
+            new Notice(
+              "Ошибка обновления плана: " +
+                (err instanceof Error ? err.message : String(err))
+            );
+            delBtn.disabled = false;
           } finally {
             this.isMutatingPlan = false;
           }
@@ -2121,7 +2138,8 @@ delBtn.onclick = async () => {
             this.app,
             this.plugin.settings,
             this.dateISO,
-            f.lineIndex
+            f.lineIndex,
+            f.rawLine
           );
           await this.refreshAll();
         } finally {

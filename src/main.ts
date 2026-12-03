@@ -104,10 +104,19 @@ function migrateSettings(raw: unknown): NutritionPluginSettings {
 
 class NutritionTrackerSettingTab extends PluginSettingTab {
   plugin: MyNutritionTrackerPlugin;
+  private dbPathTimer: number | null = null;
 
   constructor(app: App, plugin: MyNutritionTrackerPlugin) {
     super(app, plugin);
     this.plugin = plugin;
+  }
+
+  hide(): void {
+    if (this.dbPathTimer !== null) {
+      window.clearTimeout(this.dbPathTimer);
+      this.dbPathTimer = null;
+      void this.plugin.foodStore.setDbPath(this.plugin.settings.foodDbPath);
+    }
   }
 
   display(): void {
@@ -165,7 +174,7 @@ class NutritionTrackerSettingTab extends PluginSettingTab {
     new Setting(containerEl)
       .setName("Дневная цель воды (мл, необязательно)")
       .setDesc(
-        "Ориентир в пересчёте на чистую воду. При включённой синхронизации подтягивается из «Здоровья» (35 мл/кг)"
+        "Ориентир в пересчёте на чистую воду. При включённой синхронизации с «Здоровьем» (35 мл/кг) введённое вручную значение будет перезаписано"
       )
       .addText((text) =>
         text
@@ -228,8 +237,12 @@ class NutritionTrackerSettingTab extends PluginSettingTab {
         text.setValue(this.plugin.settings.foodDbPath).onChange((val) => {
           const next = val.trim() || DEFAULT_SETTINGS.foodDbPath;
           this.plugin.settings.foodDbPath = next;
-          this.plugin.foodStore.setDbPath(next);
           this.plugin.requestSaveSettings();
+          if (this.dbPathTimer !== null) window.clearTimeout(this.dbPathTimer);
+          this.dbPathTimer = window.setTimeout(() => {
+            this.dbPathTimer = null;
+            void this.plugin.foodStore.setDbPath(next);
+          }, 800);
         })
       );
 
@@ -379,7 +392,7 @@ export default class MyNutritionTrackerPlugin extends Plugin {
     }, 250);
   }
 
-onunload() {
+  onunload() {
     if (this.saveTimer !== null) {
       window.clearTimeout(this.saveTimer);
       this.saveTimer = null;

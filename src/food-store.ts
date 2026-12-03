@@ -107,11 +107,17 @@ export class FoodCatalogStore {
     this.dbPath = normalizePath(dbPath || "Знания/База продуктов.json");
   }
 
-  setDbPath(nextPath: string): void {
+  async setDbPath(nextPath: string): Promise<void> {
     const clean = normalizePath(nextPath.trim() || "Знания/База продуктов.json");
-    if (clean !== this.dbPath) {
-      this.dbPath = clean;
-      void this.load();
+    if (clean === this.dbPath) return;
+    // Отложенные изменения должны уйти в старый файл до смены пути
+    await this.flushAsync();
+    this.dbPath = clean;
+    if (this.app.vault.getAbstractFileByPath(clean) instanceof TFile) {
+      await this.load();
+    } else {
+      // Нового файла ещё нет — переносим текущую базу, а не сбрасываем к дефолтам
+      await this.saveNow();
     }
   }
 
