@@ -1003,27 +1003,124 @@
   display: flex;
   justify-content: space-between;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
 }
 
-.my-nt-selected-info {
+.my-nt-selected-title-wrap {
   display: flex;
-  flex-direction: column;
-  gap: 2px;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 8px;
   min-width: 0;
 }
 
 .my-nt-selected-name {
-  font-size: 0.92rem;
+  font-size: 0.94rem;
+  font-weight: var(--font-semibold, 600);
+  color: var(--color-base-100, var(--text-normal));
+  line-height: 1.25;
+}
+
+.my-nt-selected-unit-badge {
+  font-size: 0.72rem;
+  font-weight: var(--font-semi-medium, 500);
+  color: var(--text-faint);
+  white-space: nowrap;
+}
+
+.my-nt-selected-specs {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.my-nt-spec-macros {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  padding: 6px 0;
+  border-radius: var(--radius-s, 8px);
+  background: var(--trans-faint-05, var(--background-secondary));
+  box-shadow: inset 0 0 0 0.5px var(--trans-faint-20, var(--background-modifier-border));
+}
+
+.my-nt-spec-cell {
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: 5px;
+  padding: 0 6px;
+  min-width: 0;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.my-nt-spec-cell + .my-nt-spec-cell {
+  border-left: 1px solid var(--trans-faint-20, var(--background-modifier-border));
+}
+
+.my-nt-spec-label {
+  font-size: 0.72rem;
+  font-weight: var(--font-semi-medium, 500);
+  color: var(--icon-color, var(--text-muted));
+}
+
+.my-nt-spec-val {
+  font-size: 0.82rem;
   font-weight: var(--font-semibold, 600);
   color: var(--color-base-100, var(--text-normal));
 }
 
-.my-nt-selected-per100 {
-  font-size: 0.76rem;
+.my-nt-spec-extras {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.my-nt-spec-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 24px;
+  padding: 0 8px;
+  border-radius: var(--pill-radius, var(--radius-l, 18px));
+  background: var(--trans-faint-05, var(--background-secondary));
+  box-shadow: inset 0 0 0 0.5px var(--trans-faint-20, var(--background-modifier-border));
+  font-size: 0.73rem;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.my-nt-spec-chip-label {
   font-weight: var(--font-semi-medium, 500);
   color: var(--icon-color, var(--text-muted));
-  font-variant-numeric: tabular-nums;
+}
+
+.my-nt-spec-chip-val {
+  font-weight: var(--font-semibold, 600);
+  color: var(--color-base-100, var(--text-normal));
+}
+
+.my-nt-spec-chip.is-water {
+  background: color-mix(in oklab, var(--color-cyan, #46b5d1) 13%, transparent);
+  box-shadow: inset 0 0 0 0.5px color-mix(in oklab, var(--color-cyan, #46b5d1) 42%, transparent);
+  color: var(--color-cyan, #46b5d1);
+}
+
+.my-nt-spec-chip.is-water .my-nt-spec-chip-val {
+  color: var(--color-cyan, #46b5d1);
+}
+
+.my-nt-spec-chip-icon {
+  display: inline-flex;
+  align-items: center;
+}
+
+.my-nt-spec-chip-icon svg.svg-icon {
+  width: 12px !important;
+  height: 12px !important;
+  min-width: 12px !important;
+  min-height: 12px !important;
 }
 
 .my-nt-selected-tools {
@@ -2107,9 +2204,16 @@ body.is-phone .my-nt-selected-name {
   line-height: 1.25;
 }
 
-body.is-phone .my-nt-selected-per100 {
-  font-size: 0.76rem;
-  line-height: 1.3;
+body.is-phone .my-nt-spec-cell {
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+  padding: 2px 4px;
+}
+
+body.is-phone .my-nt-spec-chip {
+  height: 26px;
+  padding: 0 9px;
 }
 
 body.is-phone .my-nt-selected-tools {

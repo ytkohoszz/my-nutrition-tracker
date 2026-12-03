@@ -915,36 +915,14 @@ private renderAdder(): void {
     const portionBox = this.adderEl.createDiv("my-nt-portion-box");
 
     const selectedBar = portionBox.createDiv("my-nt-selected-bar");
-    const selectedInfo = selectedBar.createDiv("my-nt-selected-info");
-    selectedInfo.createSpan({
+    const selectedTitleWrap = selectedBar.createDiv("my-nt-selected-title-wrap");
+    selectedTitleWrap.createSpan({
       cls: "my-nt-selected-name",
       text: activeFood.name,
     });
-
-    const per100Parts = [
-      `${activeFood.kcalPer100} ккал / 100 ${unitLabel}`,
-      `Б ${activeFood.proteinPer100} · Ж ${activeFood.fatPer100} · У ${activeFood.carbsPer100}`,
-    ];
-    if (isFluid) {
-      per100Parts.push(`${activeFood.waterPercent ?? 100}% воды`);
-    }
-    const microParts: string[] = [];
-    if (activeFood.sodiumMgPer100 !== undefined) {
-      microParts.push(`Na ${activeFood.sodiumMgPer100}`);
-    }
-    if (activeFood.potassiumMgPer100 !== undefined) {
-      microParts.push(`K ${activeFood.potassiumMgPer100}`);
-    }
-    if (activeFood.sugarPer100 !== undefined) {
-      microParts.push(`Сах ${activeFood.sugarPer100}`);
-    }
-    if (microParts.length > 0) {
-      per100Parts.push(microParts.join(" · "));
-    }
-
-    selectedInfo.createSpan({
-      cls: "my-nt-selected-per100",
-      text: per100Parts.join(" · "),
+    selectedTitleWrap.createSpan({
+      cls: "my-nt-selected-unit-badge",
+      text: `на 100 ${unitLabel}`,
     });
 
     const selectedTools = selectedBar.createDiv("my-nt-selected-tools");
@@ -1033,6 +1011,51 @@ private renderAdder(): void {
       this.confirmDeleteFoodId = null;
       this.renderAdder();
     };
+
+    const specsWrap = portionBox.createDiv("my-nt-selected-specs");
+    const macrosStrip = specsWrap.createDiv("my-nt-spec-macros");
+    const addSpecCell = (label: string, val: string) => {
+      const cell = macrosStrip.createDiv("my-nt-spec-cell");
+      cell.createSpan({ cls: "my-nt-spec-label", text: label });
+      cell.createSpan({ cls: "my-nt-spec-val", text: val });
+    };
+    addSpecCell("Ккал", String(activeFood.kcalPer100));
+    addSpecCell("Б", String(activeFood.proteinPer100));
+    addSpecCell("Ж", String(activeFood.fatPer100));
+    addSpecCell("У", String(activeFood.carbsPer100));
+
+    const hasExtras =
+      isFluid ||
+      activeFood.sodiumMgPer100 !== undefined ||
+      activeFood.potassiumMgPer100 !== undefined ||
+      activeFood.sugarPer100 !== undefined;
+
+    if (hasExtras) {
+      const extrasRow = specsWrap.createDiv("my-nt-spec-extras");
+      if (isFluid) {
+        const waterChip = extrasRow.createSpan("my-nt-spec-chip is-water");
+        const dropEl = waterChip.createSpan("my-nt-spec-chip-icon");
+        setIcon(dropEl, "droplet");
+        waterChip.createSpan({
+          cls: "my-nt-spec-chip-val",
+          text: `${activeFood.waterPercent ?? 100}% воды`,
+        });
+      }
+      const addExtraChip = (label: string, val: string) => {
+        const chip = extrasRow.createSpan("my-nt-spec-chip");
+        chip.createSpan({ cls: "my-nt-spec-chip-label", text: label });
+        chip.createSpan({ cls: "my-nt-spec-chip-val", text: val });
+      };
+      if (activeFood.sodiumMgPer100 !== undefined) {
+        addExtraChip("Na", `${activeFood.sodiumMgPer100} мг`);
+      }
+      if (activeFood.potassiumMgPer100 !== undefined) {
+        addExtraChip("K", `${activeFood.potassiumMgPer100} мг`);
+      }
+      if (activeFood.sugarPer100 !== undefined) {
+        addExtraChip("Сахар", `${activeFood.sugarPer100} г`);
+      }
+    }
 
     const riskBannerHost = portionBox.createDiv("my-nt-risk-banner-host");
 
