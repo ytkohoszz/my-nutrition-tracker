@@ -3,21 +3,19 @@ import type MyNutritionTrackerPlugin from "./main";
 import {
   DIARY_KEYS,
   DailyMacrosSummary,
+  DailyMicroSummary,
   DailyWaterSummary,
-  FLUID_PRESETS,
-  FluidPreset,
   FoodItem,
   FoodQuality,
   HEALTH_GOAL_MODE_LABELS,
   LoggedFluidEntry,
   LoggedMealEntry,
   PlannedMealEntry,
-  WATER_QUICK_AMOUNTS,
+  calculatePortionNutrition,
   inferFoodQuality,
 } from "./types";
 import {
   addPlannedMeal,
-  appendFluidToDiary,
   appendMealToDiary,
   deleteFluidFromDiary,
   deleteMealFromDiary,
@@ -30,11 +28,13 @@ import {
   parseMealsFromDiaryContent,
   removePlannedMeal,
   sumDailyMacros,
+  sumDailyMicros,
   sumDailyWater,
   sumPlannedMacros,
   syncMacrosToDiaryFrontmatter,
   todayLocalISO,
 } from "./diary";
+import { analyzeDailyEdemaRisk, evaluatePortionRisk } from "./edema-advisor";
 
 export interface OpenNutritionOptions {
   dateISO?: string;
@@ -42,16 +42,6 @@ export interface OpenNutritionOptions {
 
 function round1(n: number): number {
   return Math.round(n * 10) / 10;
-}
-
-function getFluidPresetById(id: string): FluidPreset {
-  return (
-    FLUID_PRESETS.find((p) => p.id === id) ?? {
-      id: "water",
-      label: "Вода",
-      factor: 1,
-    }
-  );
 }
 
 export class NutritionTrackerModal extends Modal {
@@ -63,19 +53,31 @@ export class NutritionTrackerModal extends Modal {
   private selectedFoodId = "";
   private gramsInputVal = 100;
 
-private isEditingGoal = false;
+  private isEditingGoal = false;
   private goalDraftStr = "";
   private confirmDeleteFoodId: string | null = null;
   private isDeletingMeal = false;
 
-  private selectedFluidId = "water";
-  private customFluidMlStr = "";
-  private isSubmittingFluid = false;
   private isDeletingFluid = false;
   private isMutatingPlan = false;
 
+  private currentMicros: DailyMicroSummary = {
+    waterMl: 0,
+    sodiumMg: 0,
+    potassiumMg: 0,
+    sugarG: 0,
+    trackedEntriesCount: 0,
+  };
+  private currentWaterTotals: DailyWaterSummary = {
+    volumeMl: 0,
+    waterMl: 0,
+    count: 0,
+  };
+  private currentEntriesCount = 0;
+
   private isCreateFoodOpen = false;
   private editingFoodId: string | null = null;
+  private confirmDeleteInDrawer = false;
   private newFoodDraft: {
     name: string;
     kcalPer100: string;
@@ -85,6 +87,12 @@ private isEditingGoal = false;
     defaultGrams: string;
     isFavorite: boolean;
     quality: FoodQuality | null;
+    isFluid: boolean;
+    waterPercent: string;
+    sodiumInput: string;
+    sodiumInputMode: "mg" | "salt";
+    potassiumMgPer100: string;
+    sugarPer100: string;
   } = {
     name: "",
     kcalPer100: "",
@@ -94,6 +102,12 @@ private isEditingGoal = false;
     defaultGrams: "100",
     isFavorite: true,
     quality: null,
+    isFluid: false,
+    waterPercent: "100",
+    sodiumInput: "",
+    sodiumInputMode: "mg",
+    potassiumMgPer100: "",
+    sugarPer100: "",
   };
 
   private headerEl!: HTMLElement;
@@ -140,11 +154,6 @@ private isEditingGoal = false;
     this.adderEl = this.contentEl.createDiv("my-nt-adder-card");
     this.logEl = this.contentEl.createDiv("my-nt-log-card");
 
-    const firstFood = this.plugin.foodStore.getSortedFoods()[0];
-    if (firstFood) {
-      this.selectFood(firstFood, false);
-    }
-
     void this.refreshAll().then(() => {
       this.focusSafeContainer();
       window.setTimeout(() => this.focusSafeContainer(), 30);
@@ -165,20 +174,67 @@ private isEditingGoal = false;
     }
   }
 
-  private calculatePortionMacros(
-    food: FoodItem | undefined,
-    grams: number
-  ): DailyMacrosSummary {
-    if (!food || grams <= 0) {
-      return { kcal: 0, protein: 0, fat: 0, carbs: 0 };
-    }
-    const ratio = grams / 100;
-    return {
-      kcal: Math.round(food.kcalPer100 * ratio),
-      protein: round1(food.proteinPer100 * ratio),
-      fat: round1(food.fatPer100 * ratio),
-      carbs: round1(food.carbsPer100 * ratio),
+  private openCreateFoodDrawer(initialName = ""): void {
+    this.isCreateFoodOpen = true;
+    this.editingFoodId = null;
+    this.confirmDeleteInDrawer = false;
+    this.newFoodDraft = {
+      name: initialName.trim(),
+      kcalPer100: "",
+      proteinPer100: "",
+      fatPer100: "",
+      carbsPer100: "",
+      defaultGrams: "100",
+      isFavorite: true,
+      quality: null,
+      isFluid: false,
+      waterPercent: "100",
+      sodiumInput: "",
+      sodiumInputMode: "mg",
+      potassiumMgPer100: "",
+      sugarPer100: "",
     };
+    this.renderAdder();
+  }
+
+  private openEditFoodDrawer(food: FoodItem): void {
+    this.isCreateFoodOpen = true;
+    this.editingFoodId = food.id;
+    this.confirmDeleteInDrawer = false;
+    this.newFoodDraft = {
+      name: food.name,
+      kcalPer100: String(food.kcalPer100),
+      proteinPer100: String(food.proteinPer100),
+      fatPer100: String(food.fatPer100),
+      carbsPer100: String(food.carbsPer100),
+      defaultGrams: String(food.defaultGrams || 100),
+      isFavorite: Boolean(food.isFavorite),
+      quality:
+        food.quality === "base" || food.quality === "treat"
+          ? food.quality
+          : inferFoodQuality(food),
+      isFluid: Boolean(food.isFluid),
+      waterPercent: String(food.waterPercent ?? 100),
+      sodiumInput:
+        food.sodiumMgPer100 !== undefined ? String(food.sodiumMgPer100) : "",
+      sodiumInputMode: "mg",
+      potassiumMgPer100:
+        food.potassiumMgPer100 !== undefined
+          ? String(food.potassiumMgPer100)
+          : "",
+      sugarPer100:
+        food.sugarPer100 !== undefined ? String(food.sugarPer100) : "",
+    };
+    this.renderAdder();
+  }
+
+  private getActiveWaterGoalMl(): number | null {
+    const activeGoalSnap = this.plugin.settings.syncWithHealthGoal
+      ? this.plugin.healthGoal
+      : null;
+    const raw =
+      activeGoalSnap?.targetWaterMl ?? this.plugin.settings.dailyWaterGoalMl;
+    return typeof raw === "number" && raw > 0 ? Math.round(raw) : null;
   }
 
   private async refreshAll(): Promise<void> {
@@ -219,11 +275,33 @@ private isEditingGoal = false;
       totals.kcal = Math.round(yamlFallbackKcal);
     }
 
-    const waterTotals = sumDailyWater(loggedFluids);
-    if (loggedFluids.length === 0 && yamlFallbackWaterMl !== null) {
+    const micros = sumDailyMicros(loggedEntries);
+    const legacyWaterTotals = sumDailyWater(loggedFluids);
+    const mealFluidVolumeMl = loggedEntries.reduce(
+      (acc, e) => acc + (e.waterMl && e.waterMl > 0 ? Math.round(e.grams) : 0),
+      0
+    );
+    const mealFluidCount = loggedEntries.filter(
+      (e) => e.waterMl && e.waterMl > 0
+    ).length;
+
+    const waterTotals: DailyWaterSummary = {
+      volumeMl: legacyWaterTotals.volumeMl + mealFluidVolumeMl,
+      waterMl: legacyWaterTotals.waterMl + micros.waterMl,
+      count: legacyWaterTotals.count + mealFluidCount,
+    };
+    if (
+      loggedFluids.length === 0 &&
+      mealFluidCount === 0 &&
+      yamlFallbackWaterMl !== null
+    ) {
       waterTotals.waterMl = Math.round(yamlFallbackWaterMl);
       waterTotals.volumeMl = Math.round(yamlFallbackWaterMl);
     }
+
+    this.currentMicros = micros;
+    this.currentWaterTotals = waterTotals;
+    this.currentEntriesCount = loggedEntries.length;
 
     const plannedEntries = await loadPlannedMealsForDate(
       this.app,
@@ -677,23 +755,20 @@ const doSaveGoal = async () => {
 private renderAdder(): void {
     this.adderEl.empty();
 
-    const allFoods = this.plugin.foodStore.getSortedFoods();
-    if (!this.selectedFoodId && allFoods[0]) {
-      this.selectedFoodId = allFoods[0].id;
-    }
-
     const searchRow = this.adderEl.createDiv("my-nt-search-row");
     const searchInput = searchRow.createEl("input", {
       cls: "my-nt-search-input",
       attr: {
         type: "search",
-        placeholder: "Поиск продукта…",
+        placeholder: "Поиск продукта или напитка…",
         value: this.searchQuery,
       },
     });
 
     const newFoodBtn = searchRow.createEl("button", {
-      cls: "my-nt-icon-btn my-nt-add-food-btn" + (this.isCreateFoodOpen ? " is-active" : ""),
+      cls:
+        "my-nt-icon-btn my-nt-add-food-btn" +
+        (this.isCreateFoodOpen ? " is-active" : ""),
       attr: {
         type: "button",
         title: this.isCreateFoodOpen ? "Закрыть форму" : "Добавить свой продукт",
@@ -701,26 +776,24 @@ private renderAdder(): void {
     });
     setIcon(newFoodBtn, this.isCreateFoodOpen ? "x" : "plus");
     newFoodBtn.onclick = () => {
-      this.isCreateFoodOpen = !this.isCreateFoodOpen;
-      this.editingFoodId = null;
-      this.newFoodDraft = {
-        name: this.searchQuery.trim(),
-        kcalPer100: "",
-        proteinPer100: "",
-        fatPer100: "",
-        carbsPer100: "",
-        defaultGrams: "100",
-        isFavorite: true,
-        quality: null,
-      };
-      this.renderAdder();
+      if (this.isCreateFoodOpen) {
+        this.isCreateFoodOpen = false;
+        this.editingFoodId = null;
+        this.confirmDeleteInDrawer = false;
+        this.renderAdder();
+      } else {
+        this.openCreateFoodDrawer(this.searchQuery);
+      }
     };
 
     if (this.isCreateFoodOpen) {
       this.renderCreateFoodDrawer();
+      return;
     }
 
     const resultsHost = this.adderEl.createDiv("my-nt-search-results");
+    const isToday = this.dateISO === todayLocalISO();
+    const nowHour = new Date().getHours();
 
     const renderSearchResults = () => {
       resultsHost.empty();
@@ -739,19 +812,7 @@ private renderAdder(): void {
           attr: { type: "button" },
         });
         createFromQueryBtn.onclick = () => {
-          this.isCreateFoodOpen = true;
-          this.editingFoodId = null;
-          this.newFoodDraft = {
-            name: q,
-            kcalPer100: "",
-            proteinPer100: "",
-            fatPer100: "",
-            carbsPer100: "",
-            defaultGrams: "100",
-            isFavorite: true,
-            quality: null,
-          };
-          this.renderAdder();
+          this.openCreateFoodDrawer(q);
         };
         return;
       }
@@ -759,18 +820,62 @@ private renderAdder(): void {
       const listEl = resultsHost.createDiv("my-nt-Suggest-list");
       for (const f of matches.slice(0, 6)) {
         const isSelected = f.id === this.selectedFoodId;
-        const itemBtn = listEl.createEl("button", {
-          cls: "my-nt-suggest-item" + (isSelected ? " is-active" : ""),
-          attr: { type: "button" },
+        const risk = evaluatePortionRisk({
+          food: f,
+          amount: f.defaultGrams || 100,
+          currentMicros: this.currentMicros,
+          settings: this.plugin.settings,
+          nowHour,
+          isToday,
         });
-        itemBtn.createSpan({
+        const isCritical = risk.level === "critical";
+
+        const itemBtn = listEl.createEl("button", {
+          cls:
+            "my-nt-suggest-item" +
+            (isSelected ? " is-active" : "") +
+            (isCritical ? " is-risk-critical" : ""),
+          attr: {
+            type: "button",
+            title: isCritical
+              ? `${risk.title}: ${risk.reasons.join("; ")}`
+              : null,
+          },
+        });
+
+        const leftWrap = itemBtn.createDiv("my-nt-suggest-left");
+        leftWrap.createSpan({
           cls: "my-nt-suggest-name",
           text: `${f.isFavorite ? "★ " : ""}${f.name}`,
         });
+
+        if (f.isFluid) {
+          const fluidBadge = leftWrap.createSpan("my-nt-suggest-fluid");
+          const dIcon = fluidBadge.createSpan("my-nt-suggest-fluid-icon");
+          setIcon(dIcon, "droplet");
+          fluidBadge.createSpan({ text: `${f.waterPercent ?? 100}%` });
+        }
+
+        if (isCritical) {
+          const riskBadge = leftWrap.createSpan({
+            cls: "my-nt-suggest-risk is-critical",
+            text: "!",
+            attr: { title: risk.reasons.join("; ") },
+          });
+          riskBadge.setAttribute("aria-label", risk.title);
+        }
+
+        const metaText = f.isFluid
+          ? f.kcalPer100 === 0
+            ? `${f.waterPercent ?? 100}% воды · ${f.defaultGrams || 100} мл`
+            : `${f.kcalPer100} ккал · ${f.waterPercent ?? 100}% воды`
+          : `${f.kcalPer100} ккал · Б:${f.proteinPer100} Ж:${f.fatPer100} У:${f.carbsPer100}`;
+
         itemBtn.createSpan({
           cls: "my-nt-suggest-meta",
-          text: `${f.kcalPer100} ккал · Б:${f.proteinPer100} Ж:${f.fatPer100} У:${f.carbsPer100}`,
+          text: metaText,
         });
+
         itemBtn.onclick = () => {
           this.searchQuery = "";
           this.selectFood(f, true);
@@ -795,30 +900,51 @@ private renderAdder(): void {
 
     renderSearchResults();
 
-    const activeFood =
-      this.plugin.foodStore.findById(this.selectedFoodId) ?? allFoods[0];
+    const activeFood = this.selectedFoodId
+      ? this.plugin.foodStore.findById(this.selectedFoodId)
+      : undefined;
 
     if (!activeFood) {
-      this.adderEl.createDiv({
-        cls: "my-nt-empty",
-        text: "В базе пока нет продуктов. Нажми «+» справа от поиска.",
-      });
-      this.renderFluidAdder();
+      this.renderEdemaAdvisor();
       return;
     }
 
-    // Единая компактная карточка выбранного продукта с одним полем ввода граммов
+    const isFluid = Boolean(activeFood.isFluid);
+    const unitLabel = isFluid ? "мл" : "г";
+
     const portionBox = this.adderEl.createDiv("my-nt-portion-box");
 
-const selectedBar = portionBox.createDiv("my-nt-selected-bar");
+    const selectedBar = portionBox.createDiv("my-nt-selected-bar");
     const selectedInfo = selectedBar.createDiv("my-nt-selected-info");
     selectedInfo.createSpan({
       cls: "my-nt-selected-name",
       text: activeFood.name,
     });
+
+    const per100Parts = [
+      `${activeFood.kcalPer100} ккал / 100 ${unitLabel}`,
+      `Б ${activeFood.proteinPer100} · Ж ${activeFood.fatPer100} · У ${activeFood.carbsPer100}`,
+    ];
+    if (isFluid) {
+      per100Parts.push(`${activeFood.waterPercent ?? 100}% воды`);
+    }
+    const microParts: string[] = [];
+    if (activeFood.sodiumMgPer100 !== undefined) {
+      microParts.push(`Na ${activeFood.sodiumMgPer100}`);
+    }
+    if (activeFood.potassiumMgPer100 !== undefined) {
+      microParts.push(`K ${activeFood.potassiumMgPer100}`);
+    }
+    if (activeFood.sugarPer100 !== undefined) {
+      microParts.push(`Сах ${activeFood.sugarPer100}`);
+    }
+    if (microParts.length > 0) {
+      per100Parts.push(microParts.join(" · "));
+    }
+
     selectedInfo.createSpan({
       cls: "my-nt-selected-per100",
-      text: `${activeFood.kcalPer100} ккал / 100 г · Б ${activeFood.proteinPer100} · Ж ${activeFood.fatPer100} · У ${activeFood.carbsPer100}`,
+      text: per100Parts.join(" · "),
     });
 
     const selectedTools = selectedBar.createDiv("my-nt-selected-tools");
@@ -846,7 +972,9 @@ const selectedBar = portionBox.createDiv("my-nt-selected-bar");
     };
 
     const favBtn = selectedTools.createEl("button", {
-      cls: "my-nt-icon-btn my-nt-fav-btn" + (activeFood.isFavorite ? " is-active" : ""),
+      cls:
+        "my-nt-icon-btn my-nt-fav-btn" +
+        (activeFood.isFavorite ? " is-active" : ""),
       attr: {
         type: "button",
         title: activeFood.isFavorite
@@ -862,26 +990,11 @@ const selectedBar = portionBox.createDiv("my-nt-selected-bar");
 
     const editFoodBtn = selectedTools.createEl("button", {
       cls: "my-nt-icon-btn",
-      attr: { type: "button", title: "Изменить КБЖУ этого продукта" },
+      attr: { type: "button", title: "Редактировать продукт" },
     });
     setIcon(editFoodBtn, "pencil");
     editFoodBtn.onclick = () => {
-      this.editingFoodId = activeFood.id;
-      this.isCreateFoodOpen = true;
-      this.newFoodDraft = {
-        name: activeFood.name,
-        kcalPer100: String(activeFood.kcalPer100),
-        proteinPer100: String(activeFood.proteinPer100),
-        fatPer100: String(activeFood.fatPer100),
-        carbsPer100: String(activeFood.carbsPer100),
-        defaultGrams: String(activeFood.defaultGrams || 100),
-        isFavorite: Boolean(activeFood.isFavorite),
-        quality:
-          activeFood.quality === "base" || activeFood.quality === "treat"
-            ? activeFood.quality
-            : inferFoodQuality(activeFood),
-      };
-      this.renderAdder();
+      this.openEditFoodDrawer(activeFood);
     };
 
     const isConfirmingDel = this.confirmDeleteFoodId === activeFood.id;
@@ -905,16 +1018,25 @@ const selectedBar = portionBox.createDiv("my-nt-selected-bar");
       const deletedName = activeFood.name;
       this.plugin.foodStore.deleteFood(activeFood.id);
       this.confirmDeleteFoodId = null;
-      const nextFirst = this.plugin.foodStore.getSortedFoods()[0];
-      this.selectedFoodId = nextFirst?.id ?? "";
-      if (nextFirst) {
-        this.gramsInputVal = nextFirst.defaultGrams || 100;
-      }
+      this.selectedFoodId = "";
       new Notice(`Продукт «${deletedName}» удалён из базы.`);
       this.renderAdder();
     };
 
-const gramLine = portionBox.createDiv("my-nt-gram-line");
+    const closeSelectedBtn = selectedTools.createEl("button", {
+      cls: "my-nt-icon-btn",
+      attr: { type: "button", title: "Скрыть и вернуться к аналитике" },
+    });
+    setIcon(closeSelectedBtn, "x");
+    closeSelectedBtn.onclick = () => {
+      this.selectedFoodId = "";
+      this.confirmDeleteFoodId = null;
+      this.renderAdder();
+    };
+
+    const riskBannerHost = portionBox.createDiv("my-nt-risk-banner-host");
+
+    const gramLine = portionBox.createDiv("my-nt-gram-line");
     const gramPill = gramLine.createEl("label", { cls: "my-nt-gram-pill" });
 
     const gInp = gramPill.createEl("input", {
@@ -923,12 +1045,12 @@ const gramLine = portionBox.createDiv("my-nt-gram-line");
         type: "number",
         inputmode: "decimal",
         min: "1",
-        placeholder: "100",
+        placeholder: isFluid ? "250" : "100",
         value: String(this.gramsInputVal),
       },
     });
     gInp.onfocus = () => gInp.select();
-    gramPill.createSpan({ cls: "my-nt-gram-unit", text: "г" });
+    gramPill.createSpan({ cls: "my-nt-gram-unit", text: unitLabel });
 
     const previewEl = gramLine.createSpan({ cls: "my-nt-portion-preview" });
     const submitRow = this.adderEl.createDiv("my-nt-submit-row");
@@ -948,12 +1070,58 @@ const gramLine = portionBox.createDiv("my-nt-gram-line");
     planBtn.createSpan({ text: "В план" });
 
     const updatePortionPreview = () => {
-      const effGrams = round1(Math.max(0, this.gramsInputVal || 0));
-      const calc = this.calculatePortionMacros(activeFood, effGrams);
-      previewEl.setText(
-        `Б ${calc.protein} · Ж ${calc.fat} · У ${calc.carbs}`
-      );
-      submitBtn.setText(`Добавить · +${calc.kcal} ккал`);
+      const effAmount = round1(Math.max(0, this.gramsInputVal || 0));
+      const calc = calculatePortionNutrition(activeFood, effAmount);
+
+      if (calc.waterMl > 0 && calc.kcal === 0) {
+        previewEl.setText(`= ${calc.waterMl} мл воды`);
+        previewEl.addClass("is-water");
+        submitBtn.setText(`Добавить · +${calc.waterMl} мл воды`);
+      } else if (calc.waterMl > 0) {
+        previewEl.setText(
+          `Б ${calc.protein} · Ж ${calc.fat} · У ${calc.carbs} · = ${calc.waterMl} мл`
+        );
+        previewEl.removeClass("is-water");
+        submitBtn.setText(
+          `Добавить · +${calc.kcal} ккал · +${calc.waterMl} мл`
+        );
+      } else {
+        previewEl.setText(
+          `Б ${calc.protein} · Ж ${calc.fat} · У ${calc.carbs}`
+        );
+        previewEl.removeClass("is-water");
+        submitBtn.setText(`Добавить · +${calc.kcal} ккал`);
+      }
+
+      riskBannerHost.empty();
+      const risk = evaluatePortionRisk({
+        food: activeFood,
+        amount: effAmount,
+        currentMicros: this.currentMicros,
+        settings: this.plugin.settings,
+        nowHour: new Date().getHours(),
+        isToday: this.dateISO === todayLocalISO(),
+      });
+
+      if (risk.level === "critical" || risk.level === "warn") {
+        const banner = riskBannerHost.createDiv(
+          `my-nt-risk-banner is-${risk.level}`
+        );
+        const iconWrap = banner.createSpan("my-nt-risk-icon");
+        setIcon(
+          iconWrap,
+          risk.level === "critical" ? "alert-triangle" : "alert-circle"
+        );
+        const body = banner.createDiv("my-nt-risk-body");
+        body.createDiv({
+          cls: "my-nt-risk-title",
+          text:
+            risk.level === "critical" ? `! ${risk.title}` : risk.title,
+        });
+        for (const reason of risk.reasons) {
+          body.createDiv({ cls: "my-nt-risk-reason", text: reason });
+        }
+      }
     };
 
     gInp.oninput = () => {
@@ -964,13 +1132,15 @@ const gramLine = portionBox.createDiv("my-nt-gram-line");
 
     const doSubmitMeal = async () => {
       if (submitBtn.disabled) return;
-      const effGrams = round1(Number(gInp.value.replace(",", ".")) || 0);
-      if (!Number.isFinite(effGrams) || effGrams <= 0) {
-        new Notice("Введи количество граммов больше 0.");
+      const effAmount = round1(Number(gInp.value.replace(",", ".")) || 0);
+      if (!Number.isFinite(effAmount) || effAmount <= 0) {
+        new Notice(
+          isFluid ? "Введи объём больше 0 мл." : "Введи вес больше 0 г."
+        );
         gInp.focus();
         return;
       }
-      const calc = this.calculatePortionMacros(activeFood, effGrams);
+      const calc = calculatePortionNutrition(activeFood, effAmount);
 
       submitBtn.disabled = true;
       planBtn.disabled = true;
@@ -981,14 +1151,29 @@ const gramLine = portionBox.createDiv("my-nt-gram-line");
           this.dateISO,
           {
             name: activeFood.name,
-            grams: effGrams,
-            ...calc,
+            grams: effAmount,
+            unit: calc.unit,
+            kcal: calc.kcal,
+            protein: calc.protein,
+            fat: calc.fat,
+            carbs: calc.carbs,
+            waterMl: calc.waterMl > 0 ? calc.waterMl : undefined,
+            sodiumMg: calc.sodiumMg,
+            potassiumMg: calc.potassiumMg,
+            sugarG: calc.sugarG,
           },
           this.plugin.settings.syncWithHealthGoal ? this.plugin.healthGoal : null
         );
-        this.plugin.foodStore.recordFoodUsage(activeFood.id, effGrams);
+        this.plugin.foodStore.recordFoodUsage(activeFood.id, effAmount);
+        this.selectedFoodId = "";
+        const noticeTail =
+          calc.waterMl > 0 && calc.kcal === 0
+            ? `+${calc.waterMl} мл воды`
+            : calc.waterMl > 0
+              ? `${calc.kcal} ккал · +${calc.waterMl} мл воды`
+              : `${calc.kcal} ккал`;
         new Notice(
-          `Добавлено: ${activeFood.name} (${effGrams} г · ${calc.kcal} ккал)`
+          `Добавлено: ${activeFood.name} (${effAmount} ${calc.unit} · ${noticeTail})`
         );
         await this.refreshAll();
       } catch (err: unknown) {
@@ -1003,13 +1188,15 @@ const gramLine = portionBox.createDiv("my-nt-gram-line");
 
     const doAddToPlan = async () => {
       if (this.isMutatingPlan || planBtn.disabled) return;
-      const effGrams = round1(Number(gInp.value.replace(",", ".")) || 0);
-      if (!Number.isFinite(effGrams) || effGrams <= 0) {
-        new Notice("Введи количество граммов больше 0.");
+      const effAmount = round1(Number(gInp.value.replace(",", ".")) || 0);
+      if (!Number.isFinite(effAmount) || effAmount <= 0) {
+        new Notice(
+          isFluid ? "Введи объём больше 0 мл." : "Введи вес больше 0 г."
+        );
         gInp.focus();
         return;
       }
-      const calc = this.calculatePortionMacros(activeFood, effGrams);
+      const calc = calculatePortionNutrition(activeFood, effAmount);
 
       this.isMutatingPlan = true;
       submitBtn.disabled = true;
@@ -1018,11 +1205,20 @@ const gramLine = portionBox.createDiv("my-nt-gram-line");
         await addPlannedMeal(this.app, this.dateISO, {
           foodId: activeFood.id,
           name: activeFood.name,
-          grams: effGrams,
-          ...calc,
+          grams: effAmount,
+          unit: calc.unit,
+          kcal: calc.kcal,
+          protein: calc.protein,
+          fat: calc.fat,
+          carbs: calc.carbs,
+          waterMl: calc.waterMl > 0 ? calc.waterMl : undefined,
+          sodiumMg: calc.sodiumMg,
+          potassiumMg: calc.potassiumMg,
+          sugarG: calc.sugarG,
         });
+        this.selectedFoodId = "";
         new Notice(
-          `В плане: ${activeFood.name} (${effGrams} г · +${calc.kcal} ккал)`
+          `В плане: ${activeFood.name} (${effAmount} ${calc.unit})`
         );
         await this.refreshAll();
       } catch (err: unknown) {
@@ -1047,161 +1243,177 @@ const gramLine = portionBox.createDiv("my-nt-gram-line");
     planBtn.onclick = () => void doAddToPlan();
 
     updatePortionPreview();
-    this.renderFluidAdder();
   }
 
-  private renderFluidAdder(): void {
-    const box = this.adderEl.createDiv("my-nt-water-box");
+  private renderEdemaAdvisor(): void {
+    const report = analyzeDailyEdemaRisk({
+      micros: this.currentMicros,
+      waterMl: this.currentWaterTotals.waterMl,
+      waterGoalMl: this.getActiveWaterGoalMl(),
+      settings: this.plugin.settings,
+      nowHour: new Date().getHours(),
+      isToday: this.dateISO === todayLocalISO(),
+      totalEntriesCount: this.currentEntriesCount,
+    });
 
-    const head = box.createDiv("my-nt-water-head");
-    const titleEl = head.createDiv("my-nt-water-title");
-    const dropEl = titleEl.createSpan("my-nt-water-icon");
-    setIcon(dropEl, "droplet");
-    titleEl.createSpan({ text: "Жидкость" });
-    const rateEl = head.createSpan("my-nt-water-rate");
+    const card = this.adderEl.createDiv(`my-nt-advisor-card is-${report.level}`);
 
-    const updateRateHint = () => {
-      const preset = getFluidPresetById(this.selectedFluidId);
-      const customVal = Math.round(
-        Number(this.customFluidMlStr.replace(",", "."))
-      );
-      if (Number.isFinite(customVal) && customVal > 0) {
-        const eq = Math.round(customVal * preset.factor);
-        rateEl.setText(
-          eq === customVal ? `${eq} мл воды` : `${customVal} → ${eq} мл воды`
-        );
-      } else {
-        rateEl.setText(
-          `${preset.label} · ${Math.round(preset.factor * 100)}% воды`
-        );
-      }
-    };
+    const head = card.createDiv("my-nt-advisor-head");
+    const headLeft = head.createDiv("my-nt-advisor-title-wrap");
+    const statusIcon = headLeft.createSpan("my-nt-advisor-icon");
+    setIcon(
+      statusIcon,
+      report.level === "critical"
+        ? "alert-triangle"
+        : report.level === "warn"
+          ? "alert-circle"
+          : "shield-check"
+    );
+    headLeft.createSpan({
+      cls: "my-nt-advisor-title",
+      text: report.headline,
+    });
 
-    const typesRow = box.createDiv("my-nt-fluid-types");
-    const typeBtns: Array<{ id: string; btn: HTMLButtonElement }> = [];
-    for (const preset of FLUID_PRESETS) {
-      const btn = typesRow.createEl("button", {
+    if (report.kToNaRatio !== null) {
+      head.createSpan({
         cls:
-          "my-nt-fluid-type-btn" +
-          (preset.id === this.selectedFluidId ? " is-active" : ""),
-        text: preset.label,
+          "my-nt-advisor-ratio" +
+          (report.kToNaRatio < 1.0
+            ? " is-critical"
+            : report.kToNaRatio < 1.5
+              ? " is-warn"
+              : " is-ok"),
+        text: `K/Na ${report.kToNaRatio}`,
         attr: {
-          type: "button",
-          title: `${preset.label} (${Math.round(preset.factor * 100)}% в пересчёте на воду)`,
+          title: "Соотношение калия к натрию (цель ≥ 1.5 для профилактики отёков)",
         },
       });
-      btn.onclick = () => {
-        this.selectedFluidId = preset.id;
-        for (const item of typeBtns) {
-          item.btn.toggleClass("is-active", item.id === this.selectedFluidId);
-        }
-        updateRateHint();
-      };
-      typeBtns.push({ id: preset.id, btn });
     }
 
-    const doLogFluid = async (volumeMl: number) => {
-      if (this.isSubmittingFluid) return;
-      const cleanVol = Math.round(volumeMl);
-      if (!Number.isFinite(cleanVol) || cleanVol <= 0 || cleanVol > 5000) {
-        new Notice("Введи объём от 1 до 5000 мл.");
-        return;
-      }
-      const preset = getFluidPresetById(this.selectedFluidId);
-      const waterMl = Math.max(1, Math.round(cleanVol * preset.factor));
-
-      this.isSubmittingFluid = true;
-      try {
-        await appendFluidToDiary(this.app, this.plugin.settings, this.dateISO, {
-          name: preset.label,
-          volumeMl: cleanVol,
-          waterMl,
-        });
-        this.customFluidMlStr = "";
-        new Notice(
-          waterMl === cleanVol
-            ? `${preset.label}: +${waterMl} мл`
-            : `${preset.label} ${cleanVol} мл → +${waterMl} мл воды`
-        );
-        await this.refreshAll();
-      } catch (err: unknown) {
-        new Notice(
-          "Ошибка записи воды: " +
-            (err instanceof Error ? err.message : String(err))
-        );
-      } finally {
-        this.isSubmittingFluid = false;
-      }
-    };
-
-    const amountsRow = box.createDiv("my-nt-fluid-amounts");
-    for (const amt of WATER_QUICK_AMOUNTS) {
-      const btn = amountsRow.createEl("button", {
-        cls: "my-nt-fluid-amt-btn",
-        text: `+${amt}`,
-        attr: { type: "button", title: `Добавить ${amt} мл` },
+    const metricsGrid = card.createDiv("my-nt-advisor-metrics");
+    const renderMetric = (
+      label: string,
+      current: number,
+      target: number,
+      unit: string,
+      level: "ok" | "warn" | "critical",
+      isMinGoal = false
+    ) => {
+      const box = metricsGrid.createDiv("my-nt-advisor-metric");
+      const top = box.createDiv("my-nt-advisor-metric-top");
+      top.createSpan({ cls: "my-nt-advisor-metric-label", text: label });
+      top.createSpan({
+        cls: `my-nt-advisor-metric-val is-${level}`,
+        text: `${current}`,
       });
-      btn.onclick = () => void doLogFluid(amt);
+
+      const pct = Math.min(100, Math.round((current / Math.max(1, target)) * 100));
+      const track = box.createDiv("my-nt-advisor-bar");
+      const fill = track.createDiv(
+        "my-nt-advisor-bar-fill " +
+          (isMinGoal
+            ? pct >= 85
+              ? "is-ok"
+              : `is-${level}`
+            : `is-${level}`)
+      );
+      fill.style.width = `${pct}%`;
+
+      box.createSpan({
+        cls: "my-nt-advisor-metric-sub",
+        text: `${isMinGoal ? "цель" : "лимит"} ${target} ${unit}`,
+      });
+    };
+
+    renderMetric(
+      "Натрий",
+      report.sodium.current,
+      report.sodium.target,
+      "мг",
+      report.sodium.level
+    );
+    renderMetric(
+      "Калий",
+      report.potassium.current,
+      report.potassium.target,
+      "мг",
+      report.potassium.level,
+      true
+    );
+    renderMetric(
+      "Сахар",
+      report.sugar.current,
+      report.sugar.target,
+      "г",
+      report.sugar.level
+    );
+
+    if (report.avoidList.length > 0) {
+      const avoidBlock = card.createDiv("my-nt-advisor-section");
+      avoidBlock.createDiv({
+        cls: "my-nt-advisor-section-title is-avoid",
+        text: "Лучше избегать сегодня",
+      });
+      const list = avoidBlock.createDiv("my-nt-advisor-list");
+      for (const item of report.avoidList) {
+        const row = list.createDiv("my-nt-advisor-row is-avoid");
+        const dot = row.createSpan("my-nt-advisor-row-icon");
+        setIcon(dot, "ban");
+        row.createSpan({ text: item });
+      }
     }
 
-    const customWrap = amountsRow.createDiv("my-nt-fluid-custom");
-    const customInp = customWrap.createEl("input", {
-      cls: "my-nt-fluid-input",
-      attr: {
-        type: "number",
-        inputmode: "numeric",
-        min: "10",
-        max: "5000",
-        step: "50",
-        placeholder: "мл",
-        value: this.customFluidMlStr,
-      },
-    });
-    customInp.oninput = () => {
-      this.customFluidMlStr = customInp.value;
-      updateRateHint();
-    };
-    const submitCustom = () => {
-      const val = Number(customInp.value.replace(",", "."));
-      void doLogFluid(val);
-    };
-    customInp.onkeydown = (e: KeyboardEvent) => {
-      if (e.key === "Enter") {
-        e.preventDefault();
-        submitCustom();
+    if (report.tips.length > 0) {
+      const tipsBlock = card.createDiv("my-nt-advisor-section");
+      if (report.avoidList.length > 0) {
+        tipsBlock.createDiv({
+          cls: "my-nt-advisor-section-title",
+          text: "Как выровнять баланс",
+        });
       }
-    };
+      const list = tipsBlock.createDiv("my-nt-advisor-list");
+      for (const tip of report.tips) {
+        const row = list.createDiv("my-nt-advisor-row");
+        const dot = row.createSpan("my-nt-advisor-row-icon");
+        setIcon(dot, "droplet");
+        row.createSpan({ text: tip });
+      }
+    }
 
-    const addCustomBtn = customWrap.createEl("button", {
-      cls: "my-nt-fluid-add-btn",
-      attr: { type: "button", title: "Добавить указанный объём" },
-    });
-    setIcon(addCustomBtn, "plus");
-    addCustomBtn.onclick = submitCustom;
-
-    updateRateHint();
+    if (report.avoidList.length === 0 && report.tips.length === 0) {
+      const cutoff = this.plugin.settings.eveningCutoffHour ?? 19;
+      card.createDiv({
+        cls: "my-nt-advisor-calm",
+        text: `Ограничений нет. Поддерживай равномерный питьевой режим до ${cutoff}:00 и добавляй напитки через поиск выше.`,
+      });
+    }
   }
 
   private renderCreateFoodDrawer(): void {
     const drawer = this.adderEl.createDiv("my-nt-create-drawer");
-    drawer.createDiv({
+    const isFluid = this.newFoodDraft.isFluid;
+    const unitLabel = isFluid ? "мл" : "г";
+
+    const head = drawer.createDiv("my-nt-drawer-head");
+    head.createSpan({
       cls: "my-nt-drawer-title",
-      text: this.editingFoodId
-        ? "Редактирование продукта в базе (КБЖУ на 100 г)"
-        : "Новый продукт или блюдо в личную базу (КБЖУ на 100 г)",
+      text: this.editingFoodId ? "Редактирование" : "Новый продукт",
+    });
+    const perBadge = head.createSpan({
+      cls: "my-nt-drawer-badge",
+      text: `на 100 ${unitLabel}`,
     });
 
-    const fieldsGrid = drawer.createDiv("my-nt-create-grid");
-
     const mkField = (
+      parent: HTMLElement,
       caption: string,
       placeholder: string,
       val: string,
       isNumeric: boolean,
       onChange: (v: string) => void
     ) => {
-      const lbl = fieldsGrid.createEl("label", { cls: "my-nt-labeled-field" });
-      lbl.createSpan({ cls: "my-nt-field-caption", text: caption });
+      const lbl = parent.createEl("label", { cls: "my-nt-labeled-field" });
+      const capEl = lbl.createSpan({ cls: "my-nt-field-caption", text: caption });
       const inp = lbl.createEl("input", {
         cls: "my-nt-field-input",
         attr: {
@@ -1213,21 +1425,27 @@ const gramLine = portionBox.createDiv("my-nt-gram-line");
         },
       });
       inp.oninput = () => onChange(inp.value);
-      return inp;
+      return { lbl, capEl, inp };
     };
 
+    // Ряд 1: Название во всю ширину
     mkField(
-      "Название продукта *",
-      "Напр. Творожная запеканка",
+      drawer,
+      "Название *",
+      "Напр. Творог 5% или Зелёный чай",
       this.newFoodDraft.name,
       false,
       (v) => {
         this.newFoodDraft.name = v;
       }
     );
+
+    // Ряд 2: КБЖУ в 4 равные колонки
+    const macrosRow = drawer.createDiv("my-nt-form-macros");
     mkField(
-      "Ккал на 100 г *",
-      "185",
+      macrosRow,
+      "Ккал *",
+      "0",
       this.newFoodDraft.kcalPer100,
       true,
       (v) => {
@@ -1235,45 +1453,57 @@ const gramLine = portionBox.createDiv("my-nt-gram-line");
       }
     );
     mkField(
-      "Белки на 100 г",
-      "14.5",
+      macrosRow,
+      "Белки",
+      "0",
       this.newFoodDraft.proteinPer100,
       true,
       (v) => {
         this.newFoodDraft.proteinPer100 = v;
       }
     );
-    mkField("Жиры на 100 г", "7.5", this.newFoodDraft.fatPer100, true, (v) => {
-      this.newFoodDraft.fatPer100 = v;
-    });
     mkField(
-      "Углеводы на 100 г",
-      "15",
+      macrosRow,
+      "Жиры",
+      "0",
+      this.newFoodDraft.fatPer100,
+      true,
+      (v) => {
+        this.newFoodDraft.fatPer100 = v;
+      }
+    );
+    mkField(
+      macrosRow,
+      "Углеводы",
+      "0",
       this.newFoodDraft.carbsPer100,
       true,
       (v) => {
         this.newFoodDraft.carbsPer100 = v;
       }
     );
-    mkField(
-      "Стандартная порция (г)",
-      "Напр. 150",
+
+    // Ряд 3: Порция + Категория + Жидкость (% воды)
+    const metaRow = drawer.createDiv("my-nt-form-meta");
+
+    const portionField = mkField(
+      metaRow,
+      `Порция, ${unitLabel}`,
+      isFluid ? "250" : "100",
       this.newFoodDraft.defaultGrams,
       true,
       (v) => {
         this.newFoodDraft.defaultGrams = v;
       }
     );
+    portionField.lbl.addClass("my-nt-field-portion");
 
-    const qualityRow = drawer.createDiv("my-nt-quality-row");
-    qualityRow.createSpan({
-      cls: "my-nt-field-caption",
-      text: "Категория:",
-    });
-    const qSeg = qualityRow.createDiv("my-nt-quality-seg");
+    const qualityField = metaRow.createDiv("my-nt-labeled-field my-nt-field-quality");
+    qualityField.createSpan({ cls: "my-nt-field-caption", text: "Категория" });
+    const qSeg = qualityField.createDiv("my-nt-quality-seg");
     const qOpts: Array<{ val: FoodQuality; label: string }> = [
       { val: "base", label: "База" },
-      { val: "treat", label: "Снек / вредное" },
+      { val: "treat", label: "Снек" },
     ];
     const currentDraftQ = this.newFoodDraft.quality;
     const qBtns: HTMLButtonElement[] = [];
@@ -1294,52 +1524,222 @@ const gramLine = portionBox.createDiv("my-nt-gram-line");
       };
       qBtns.push(b);
     }
-    if (currentDraftQ === null) {
-      qualityRow.createSpan({
-        cls: "my-nt-quality-auto",
-        text: "авто при сохранении",
-      });
-    }
 
+    const fluidField = metaRow.createDiv("my-nt-labeled-field my-nt-field-fluid");
+    fluidField.createSpan({ cls: "my-nt-field-caption", text: "Гидратация" });
+    const fluidControls = fluidField.createDiv("my-nt-fluid-controls");
+
+    const fluidToggleBtn = fluidControls.createEl("button", {
+      cls: "my-nt-fluid-toggle" + (isFluid ? " is-active" : ""),
+      attr: {
+        type: "button",
+        title: "Учитывать продукт в дневной цели воды",
+      },
+    });
+    const dropIcon = fluidToggleBtn.createSpan("my-nt-fluid-toggle-icon");
+    setIcon(dropIcon, "droplet");
+    fluidToggleBtn.createSpan({ text: "Жидкость" });
+
+    const waterPctWrap = fluidControls.createEl("label", {
+      cls: "my-nt-water-pct-wrap" + (isFluid ? "" : " is-hidden"),
+      attr: { title: "Процент воды в напитке (вода 100%, чай 95%, молоко 87%, кофе 85%)" },
+    });
+    const waterPctInp = waterPctWrap.createEl("input", {
+      cls: "my-nt-water-pct-input",
+      attr: {
+        type: "number",
+        inputmode: "numeric",
+        min: "0",
+        max: "100",
+        step: "1",
+        placeholder: "100",
+        value: this.newFoodDraft.waterPercent,
+      },
+    });
+    waterPctInp.oninput = () => {
+      this.newFoodDraft.waterPercent = waterPctInp.value;
+    };
+    waterPctWrap.createSpan({ cls: "my-nt-water-pct-unit", text: "%" });
+
+    fluidToggleBtn.onclick = () => {
+      const next = !this.newFoodDraft.isFluid;
+      this.newFoodDraft.isFluid = next;
+      if (next && !this.newFoodDraft.waterPercent.trim()) {
+        this.newFoodDraft.waterPercent = "100";
+        waterPctInp.value = "100";
+      }
+      fluidToggleBtn.toggleClass("is-active", next);
+      waterPctWrap.toggleClass("is-hidden", !next);
+      const nextUnit = next ? "мл" : "г";
+      perBadge.setText(`на 100 ${nextUnit}`);
+      portionField.capEl.setText(`Порция, ${nextUnit}`);
+    };
+
+    // Ряд 4: Контроль отёчности (Натрий / Калий / Сахар)
+    const microSection = drawer.createDiv("my-nt-form-micro-section");
+    microSection.createDiv({
+      cls: "my-nt-form-section-label",
+      text: "Контроль отёчности (необязательно)",
+    });
+
+    const microsRow = microSection.createDiv("my-nt-form-micros");
+
+    // Натрий с переключателем мг / соль г
+    const naWrap = microsRow.createDiv("my-nt-labeled-field");
+    const naCapRow = naWrap.createDiv("my-nt-field-caption-row");
+    naCapRow.createSpan({ cls: "my-nt-field-caption", text: "Натрий" });
+    const naUnitBtn = naCapRow.createEl("button", {
+      cls:
+        "my-nt-unit-switch" +
+        (this.newFoodDraft.sodiumInputMode === "salt" ? " is-salt" : ""),
+      text: this.newFoodDraft.sodiumInputMode === "salt" ? "соль г" : "мг",
+      attr: {
+        type: "button",
+        title: "Переключить ввод: мг натрия ↔ г соли (1 г соли = 400 мг Na)",
+      },
+    });
+    const naInp = naWrap.createEl("input", {
+      cls: "my-nt-field-input",
+      attr: {
+        type: "number",
+        inputmode: "decimal",
+        step: this.newFoodDraft.sodiumInputMode === "salt" ? "0.1" : "1",
+        placeholder: this.newFoodDraft.sodiumInputMode === "salt" ? "0.5" : "200",
+        value: this.newFoodDraft.sodiumInput,
+      },
+    });
+    naInp.oninput = () => {
+      this.newFoodDraft.sodiumInput = naInp.value;
+    };
+    naUnitBtn.onclick = () => {
+      const prevMode = this.newFoodDraft.sodiumInputMode;
+      const nextMode: "mg" | "salt" = prevMode === "mg" ? "salt" : "mg";
+      const curNum = Number(this.newFoodDraft.sodiumInput.trim().replace(",", "."));
+      if (this.newFoodDraft.sodiumInput.trim() && Number.isFinite(curNum) && curNum >= 0) {
+        this.newFoodDraft.sodiumInput =
+          nextMode === "salt"
+            ? String(Math.round((curNum / 400) * 100) / 100)
+            : String(Math.round(curNum * 400));
+        naInp.value = this.newFoodDraft.sodiumInput;
+      }
+      this.newFoodDraft.sodiumInputMode = nextMode;
+      naUnitBtn.setText(nextMode === "salt" ? "соль г" : "мг");
+      naUnitBtn.toggleClass("is-salt", nextMode === "salt");
+      naInp.setAttribute("step", nextMode === "salt" ? "0.1" : "1");
+      naInp.setAttribute("placeholder", nextMode === "salt" ? "0.5" : "200");
+    };
+
+    mkField(
+      microsRow,
+      "Калий, мг",
+      "150",
+      this.newFoodDraft.potassiumMgPer100,
+      true,
+      (v) => {
+        this.newFoodDraft.potassiumMgPer100 = v;
+      }
+    );
+    mkField(
+      microsRow,
+      "Сахар, г",
+      "0",
+      this.newFoodDraft.sugarPer100,
+      true,
+      (v) => {
+        this.newFoodDraft.sugarPer100 = v;
+      }
+    );
+
+    // Футер: слева удаление, справа отмена + сохранить
     const actions = drawer.createDiv("my-nt-drawer-actions");
+    const leftActions = actions.createDiv("my-nt-drawer-actions-left");
+    const rightActions = actions.createDiv("my-nt-drawer-actions-right");
+
     if (this.editingFoodId) {
-      const delFromDrawerBtn = actions.createEl("button", {
-        cls: "my-nt-btn is-danger",
-        text: "✕ Удалить продукт из базы",
-        attr: { type: "button" },
+      const delFromDrawerBtn = leftActions.createEl("button", {
+        cls: "my-nt-btn is-danger my-nt-drawer-del-btn",
+        attr: { type: "button", title: "Удалить продукт из базы" },
+      });
+      const delIcon = delFromDrawerBtn.createSpan("my-nt-btn-icon");
+      setIcon(delIcon, "trash-2");
+      delFromDrawerBtn.createSpan({
+        text: this.confirmDeleteInDrawer ? "Точно удалить?" : "Удалить",
       });
       delFromDrawerBtn.onclick = () => {
         if (!this.editingFoodId) return;
+        if (!this.confirmDeleteInDrawer) {
+          this.confirmDeleteInDrawer = true;
+          this.renderAdder();
+          return;
+        }
         const target = this.plugin.foodStore.findById(this.editingFoodId);
         this.plugin.foodStore.deleteFood(this.editingFoodId);
         this.isCreateFoodOpen = false;
         this.editingFoodId = null;
-        const nextFirst = this.plugin.foodStore.getSortedFoods()[0];
-        this.selectedFoodId = nextFirst?.id ?? "";
+        this.confirmDeleteInDrawer = false;
+        this.selectedFoodId = "";
         new Notice(`Продукт «${target?.name ?? ""}» удалён из базы.`);
         this.renderAdder();
       };
     }
 
-    const saveFoodBtn = actions.createEl("button", {
-      cls: "mod-cta my-nt-btn",
-      text: "✓ Сохранить в базу продуктов",
+    const cancelBtn = rightActions.createEl("button", {
+      cls: "my-nt-btn my-nt-btn-ghost",
+      text: "Отмена",
       attr: { type: "button" },
     });
+    cancelBtn.onclick = () => {
+      this.isCreateFoodOpen = false;
+      this.editingFoodId = null;
+      this.confirmDeleteInDrawer = false;
+      this.renderAdder();
+    };
+
+    const saveFoodBtn = rightActions.createEl("button", {
+      cls: "mod-cta my-nt-btn my-nt-drawer-save-btn",
+      attr: { type: "button" },
+    });
+    const saveIcon = saveFoodBtn.createSpan("my-nt-btn-icon");
+    setIcon(saveIcon, "check");
+    saveFoodBtn.createSpan({ text: "Сохранить" });
+
     saveFoodBtn.onclick = () => {
       const name = this.newFoodDraft.name.trim();
-      const kcal = Number(this.newFoodDraft.kcalPer100.replace(",", "."));
+      const rawKcalStr = this.newFoodDraft.kcalPer100.trim().replace(",", ".");
+      const kcal = rawKcalStr === "" ? NaN : Number(rawKcalStr);
       if (!name || !Number.isFinite(kcal) || kcal < 0) {
-        new Notice("Укажи название продукта и калорийность на 100 г.");
+        new Notice("Укажи название и калорийность (0 или больше).");
         return;
       }
-      const p = Number(this.newFoodDraft.proteinPer100.replace(",", ".")) || 0;
-      const f = Number(this.newFoodDraft.fatPer100.replace(",", ".")) || 0;
-      const c = Number(this.newFoodDraft.carbsPer100.replace(",", ".")) || 0;
-      const defG =
-        Number(this.newFoodDraft.defaultGrams.replace(",", ".")) || 100;
 
-const saved = this.plugin.foodStore.upsertFood({
+      const parseOptNum = (raw: string): number | undefined => {
+        const clean = raw.trim().replace(",", ".");
+        if (!clean) return undefined;
+        const n = Number(clean);
+        return Number.isFinite(n) && n >= 0 ? n : undefined;
+      };
+
+      const p = parseOptNum(this.newFoodDraft.proteinPer100) ?? 0;
+      const f = parseOptNum(this.newFoodDraft.fatPer100) ?? 0;
+      const c = parseOptNum(this.newFoodDraft.carbsPer100) ?? 0;
+      const defG = parseOptNum(this.newFoodDraft.defaultGrams) || 100;
+
+      const rawNa = parseOptNum(this.newFoodDraft.sodiumInput);
+      const sodiumMgPer100 =
+        rawNa !== undefined
+          ? this.newFoodDraft.sodiumInputMode === "salt"
+            ? Math.round(rawNa * 400)
+            : Math.round(rawNa)
+          : undefined;
+      const potassiumMgPer100 = parseOptNum(this.newFoodDraft.potassiumMgPer100);
+      const sugarPer100 = parseOptNum(this.newFoodDraft.sugarPer100);
+
+      const rawWaterPct = parseOptNum(this.newFoodDraft.waterPercent);
+      const waterPercent = this.newFoodDraft.isFluid
+        ? Math.min(100, Math.max(0, Math.round(rawWaterPct ?? 100)))
+        : undefined;
+
+      const saved = this.plugin.foodStore.upsertFood({
         id: this.editingFoodId ?? undefined,
         name,
         kcalPer100: kcal,
@@ -1349,13 +1749,22 @@ const saved = this.plugin.foodStore.upsertFood({
         defaultGrams: defG > 0 ? defG : 100,
         isFavorite: Boolean(this.newFoodDraft.isFavorite),
         quality: this.newFoodDraft.quality ?? undefined,
+        isFluid: this.newFoodDraft.isFluid,
+        waterPercent,
+        sodiumMgPer100,
+        potassiumMgPer100:
+          potassiumMgPer100 !== undefined
+            ? Math.round(potassiumMgPer100)
+            : undefined,
+        sugarPer100,
       });
 
       this.isCreateFoodOpen = false;
       this.editingFoodId = null;
+      this.confirmDeleteInDrawer = false;
       this.searchQuery = "";
       this.selectFood(saved, true);
-      new Notice(`Продукт «${saved.name}» сохранён в базу.`);
+      new Notice(`Продукт «${saved.name}» сохранён.`);
     };
   }
 
@@ -1389,17 +1798,33 @@ const saved = this.plugin.foodStore.upsertFood({
           text: "План",
         });
 
+        const pUnit = p.unit ?? "г";
+        const pSubParts = [`${p.grams} ${pUnit}`];
+        if (p.waterMl && p.waterMl > 0 && p.kcal === 0) {
+          pSubParts.push(`= ${p.waterMl} мл воды`);
+        } else {
+          pSubParts.push(`Б ${p.protein} · Ж ${p.fat} · У ${p.carbs}`);
+          if (p.waterMl && p.waterMl > 0) {
+            pSubParts.push(`+${p.waterMl} мл воды`);
+          }
+        }
+
         const main = row.createDiv("my-nt-meal-main");
         main.createDiv({ cls: "my-nt-meal-name", text: p.name });
         main.createDiv({
           cls: "my-nt-meal-sub",
-          text: `${p.grams} г · Б ${p.protein} · Ж ${p.fat} · У ${p.carbs}`,
+          text: pSubParts.join(" · "),
         });
 
         const right = row.createDiv("my-nt-meal-right");
         right.createSpan({
-          cls: "my-nt-plan-kcal",
-          text: `+${p.kcal} ккал`,
+          cls:
+            "my-nt-plan-kcal" +
+            (p.waterMl && p.waterMl > 0 && p.kcal === 0 ? " is-water" : ""),
+          text:
+            p.waterMl && p.waterMl > 0 && p.kcal === 0
+              ? `+${p.waterMl} мл`
+              : `+${p.kcal} ккал`,
         });
 
         const confirmBtn = right.createEl("button", {
@@ -1419,10 +1844,15 @@ const saved = this.plugin.foodStore.upsertFood({
               {
                 name: p.name,
                 grams: p.grams,
+                unit: p.unit,
                 kcal: p.kcal,
                 protein: p.protein,
                 fat: p.fat,
                 carbs: p.carbs,
+                waterMl: p.waterMl,
+                sodiumMg: p.sodiumMg,
+                potassiumMg: p.potassiumMg,
+                sugarG: p.sugarG,
               },
               this.plugin.settings.syncWithHealthGoal
                 ? this.plugin.healthGoal
@@ -1432,7 +1862,7 @@ const saved = this.plugin.foodStore.upsertFood({
               this.plugin.foodStore.recordFoodUsage(p.foodId, p.grams);
             }
             await removePlannedMeal(this.app, this.dateISO, p.id);
-            new Notice(`Съедено: ${p.name} (${p.grams} г · ${p.kcal} ккал)`);
+            new Notice(`Добавлено: ${p.name} (${p.grams} ${pUnit})`);
             await this.refreshAll();
           } catch (err: unknown) {
             new Notice(
@@ -1473,17 +1903,32 @@ const saved = this.plugin.foodStore.upsertFood({
         text: e.timeStr || "—",
       });
 
+      const eUnit = e.unit ?? "г";
+      const isPureFluid = Boolean(e.waterMl && e.waterMl > 0 && e.kcal === 0);
+      const subParts = [`${e.grams} ${eUnit}`];
+      if (isPureFluid) {
+        subParts.push(`= ${e.waterMl} мл воды`);
+      } else {
+        subParts.push(`Б ${e.protein} · Ж ${e.fat} · У ${e.carbs}`);
+        if (e.waterMl && e.waterMl > 0) {
+          subParts.push(`+${e.waterMl} мл воды`);
+        }
+      }
+      if (e.sodiumMg && e.sodiumMg > 0) subParts.push(`Na ${e.sodiumMg}`);
+      if (e.potassiumMg && e.potassiumMg > 0) subParts.push(`K ${e.potassiumMg}`);
+      if (e.sugarG && e.sugarG > 0) subParts.push(`Сах ${e.sugarG}`);
+
       const main = row.createDiv("my-nt-meal-main");
       main.createDiv({ cls: "my-nt-meal-name", text: e.name });
       main.createDiv({
         cls: "my-nt-meal-sub",
-        text: `${e.grams} г · Б ${e.protein} · Ж ${e.fat} · У ${e.carbs}`,
+        text: subParts.join(" · "),
       });
 
       const right = row.createDiv("my-nt-meal-right");
       right.createSpan({
-        cls: "my-nt-meal-kcal",
-        text: `${e.kcal} ккал`,
+        cls: "my-nt-meal-kcal" + (isPureFluid ? " is-water" : ""),
+        text: isPureFluid ? `+${e.waterMl} мл` : `${e.kcal} ккал`,
       });
 
       const delBtn = right.createEl("button", {

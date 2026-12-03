@@ -544,30 +544,6 @@
   background: var(--color-green, #4aab80);
 }
 
-.my-nt-water-box {
-  padding: 11px 13px;
-  border-radius: var(--radius-sm, 10px);
-  -electron-corner-smoothing: var(--corner-smoothing, 60%);
-  background: var(--background-primary);
-  box-shadow: var(--shadow-input, 0 0 0 0.5px var(--trans-faint-20, var(--background-modifier-border)));
-  display: flex;
-  flex-direction: column;
-  gap: 9px;
-}
-
-.my-nt-water-head {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 8px;
-}
-
-.my-nt-water-title {
-  font-size: 0.82rem;
-  font-weight: var(--font-semibold, 600);
-  color: var(--color-base-100, var(--text-normal));
-}
-
 .my-nt-water-rate {
   font-size: 0.74rem;
   font-weight: var(--font-semi-medium, 500);
@@ -575,104 +551,274 @@
   font-variant-numeric: tabular-nums;
 }
 
-.my-nt-fluid-types {
+/* ---------- Аналитический блок контроля отёчности ---------- */
+.my-nt-advisor-card {
+  padding: 13px 14px;
+  border-radius: var(--radius-sm, 10px);
+  -electron-corner-smoothing: var(--corner-smoothing, 60%);
+  background: var(--background-primary);
+  box-shadow: var(--shadow-input, 0 0 0 0.5px var(--trans-faint-20, var(--background-modifier-border)));
   display: flex;
-  flex-wrap: wrap;
+  flex-direction: column;
+  gap: 11px;
+}
+
+.my-nt-advisor-card.is-warn {
+  box-shadow:
+    inset 0 0 0 0.5px color-mix(in oklab, var(--color-orange, #e5a158) 45%, transparent),
+    var(--shadow-input, none);
+}
+
+.my-nt-advisor-card.is-critical {
+  box-shadow:
+    inset 0 0 0 1px color-mix(in oklab, var(--color-red, #d85b57) 55%, transparent),
+    var(--shadow-input, none);
+}
+
+.my-nt-advisor-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+
+.my-nt-advisor-title-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+
+.my-nt-advisor-icon {
+  display: inline-flex;
+  align-items: center;
+  color: var(--color-green, #4aab80);
+}
+
+.my-nt-advisor-card.is-warn .my-nt-advisor-icon {
+  color: var(--color-orange, #e5a158);
+}
+
+.my-nt-advisor-card.is-critical .my-nt-advisor-icon {
+  color: var(--color-red, #d85b57);
+}
+
+.my-nt-advisor-title {
+  font-size: 0.84rem;
+  font-weight: var(--font-semibold, 600);
+  color: var(--color-base-100, var(--text-normal));
+  line-height: 1.25;
+}
+
+.my-nt-advisor-ratio {
+  flex-shrink: 0;
+  padding: 2px 8px;
+  border-radius: var(--pill-radius, var(--radius-l, 18px));
+  font-size: 0.7rem;
+  font-weight: var(--font-semibold, 600);
+  font-variant-numeric: tabular-nums;
+  background: var(--trans-faint-05, var(--background-secondary));
+  color: var(--icon-color, var(--text-muted));
+}
+
+.my-nt-advisor-ratio.is-ok {
+  color: var(--color-green, #4aab80);
+  background: color-mix(in oklab, var(--color-green, #4aab80) 14%, transparent);
+}
+
+.my-nt-advisor-ratio.is-warn {
+  color: var(--color-orange, #e5a158);
+  background: color-mix(in oklab, var(--color-orange, #e5a158) 14%, transparent);
+}
+
+.my-nt-advisor-ratio.is-critical {
+  color: var(--color-red, #d85b57);
+  background: color-mix(in oklab, var(--color-red, #d85b57) 14%, transparent);
+}
+
+.my-nt-advisor-metrics {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.my-nt-advisor-metric {
+  padding: 7px 9px;
+  border-radius: var(--radius-s, 8px);
+  background: var(--trans-faint-05, var(--background-secondary));
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+
+.my-nt-advisor-metric-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 4px;
+}
+
+.my-nt-advisor-metric-label {
+  font-size: 0.72rem;
+  font-weight: var(--font-semi-medium, 500);
+  color: var(--icon-color, var(--text-muted));
+}
+
+.my-nt-advisor-metric-val {
+  font-size: 0.82rem;
+  font-weight: var(--font-semibold, 600);
+  font-variant-numeric: tabular-nums;
+  color: var(--color-base-100, var(--text-normal));
+}
+
+.my-nt-advisor-metric-val.is-warn {
+  color: var(--color-orange, #e5a158);
+}
+
+.my-nt-advisor-metric-val.is-critical {
+  color: var(--color-red, #d85b57);
+}
+
+.my-nt-advisor-bar {
+  height: 3px;
+  border-radius: var(--radius-l, 18px);
+  background: var(--trans-faint-15, var(--background-modifier-border));
+  overflow: hidden;
+}
+
+.my-nt-advisor-bar-fill {
+  height: 100%;
+  border-radius: var(--radius-l, 18px);
+  background: var(--interactive-accent);
+  transition: width 220ms var(--vl-ease-out, cubic-bezier(0.3, 0.75, 0, 1));
+}
+
+.my-nt-advisor-bar-fill.is-ok {
+  background: var(--color-green, #4aab80);
+}
+
+.my-nt-advisor-bar-fill.is-warn {
+  background: var(--color-orange, #e5a158);
+}
+
+.my-nt-advisor-bar-fill.is-critical {
+  background: var(--color-red, #d85b57);
+}
+
+.my-nt-advisor-metric-sub {
+  font-size: 0.68rem;
+  color: var(--text-faint);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.my-nt-advisor-section {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 9px;
+  border-top: 1px solid var(--trans-faint-20, var(--background-modifier-border));
+}
+
+.my-nt-advisor-section-title {
+  font-size: 0.72rem;
+  font-weight: var(--font-semibold, 600);
+  color: var(--icon-color, var(--text-muted));
+}
+
+.my-nt-advisor-section-title.is-avoid {
+  color: var(--color-red, #d85b57);
+}
+
+.my-nt-advisor-list {
+  display: flex;
+  flex-direction: column;
   gap: 5px;
 }
 
-.my-nt-modal button.my-nt-fluid-type-btn {
-  height: 28px !important;
-  min-height: 28px !important;
-  padding: 0 10px !important;
-  border-radius: var(--pill-radius, var(--radius-l, 18px)) !important;
-  font-size: 0.75rem !important;
-  font-weight: var(--font-semi-medium, 500) !important;
-  background: var(--trans-faint-05, var(--background-secondary)) !important;
-  color: var(--icon-color, var(--text-muted)) !important;
-  box-shadow: inset 0 0 0 0.5px var(--trans-faint-25, var(--background-modifier-border)) !important;
-}
-
-.my-nt-modal button.my-nt-fluid-type-btn:hover {
-  color: var(--color-base-100, var(--text-normal)) !important;
-}
-
-.my-nt-modal button.my-nt-fluid-type-btn.is-active {
-  background: color-mix(in oklab, var(--color-cyan, #46b5d1) 16%, var(--background-primary)) !important;
-  color: var(--color-cyan, #46b5d1) !important;
-  font-weight: var(--font-semibold, 600) !important;
-  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--color-cyan, #46b5d1) 52%, transparent) !important;
-}
-
-.my-nt-fluid-amounts {
+.my-nt-advisor-row {
   display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 6px;
+  align-items: flex-start;
+  gap: 7px;
+  font-size: 0.77rem;
+  line-height: 1.35;
+  color: var(--text-normal);
 }
 
-.my-nt-modal button.my-nt-fluid-amt-btn {
-  height: 30px !important;
-  min-height: 30px !important;
-  padding: 0 10px !important;
-  border-radius: var(--radius-s, 8px) !important;
-  font-size: 0.77rem !important;
-  font-weight: var(--font-semibold, 600) !important;
-  font-variant-numeric: tabular-nums;
-  background: var(--trans-faint-05, var(--background-secondary)) !important;
-  color: var(--color-base-100, var(--text-normal)) !important;
-  box-shadow: inset 0 0 0 0.5px var(--trans-faint-25, var(--background-modifier-border)) !important;
-}
-
-.my-nt-modal button.my-nt-fluid-amt-btn:hover {
-  background: color-mix(in oklab, var(--color-cyan, #46b5d1) 14%, var(--background-secondary)) !important;
-  color: var(--color-cyan, #46b5d1) !important;
-}
-
-.my-nt-fluid-custom {
+.my-nt-advisor-row-icon {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  margin-left: auto;
-  padding: 0 3px 0 8px;
-  height: 30px;
+  margin-top: 1px;
+  color: var(--color-cyan, #46b5d1);
+}
+
+.my-nt-advisor-row.is-avoid .my-nt-advisor-row-icon {
+  color: var(--color-red, #d85b57);
+}
+
+.my-nt-advisor-calm {
+  font-size: 0.76rem;
+  line-height: 1.4;
+  color: var(--icon-color, var(--text-muted));
+  padding-top: 6px;
+  border-top: 1px solid var(--trans-faint-20, var(--background-modifier-border));
+}
+
+/* ---------- Баннер критического предупреждения в карточке продукта ---------- */
+.my-nt-risk-banner-host:empty {
+  display: none;
+}
+
+.my-nt-risk-banner {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  padding: 10px 12px;
   border-radius: var(--radius-s, 8px);
-  background: var(--trans-faint-05, var(--background-secondary));
-  box-shadow: inset 0 0 0 0.5px var(--trans-faint-25, var(--background-modifier-border));
+  -electron-corner-smoothing: var(--corner-smoothing, 60%);
 }
 
-.my-nt-fluid-custom:focus-within {
-  box-shadow: var(--shadow-input-active, 0 0 0 2px var(--color-cyan, #46b5d1));
+.my-nt-risk-banner.is-critical {
+  background: color-mix(in oklab, var(--color-red, #d85b57) 14%, var(--background-primary));
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--color-red, #d85b57) 55%, transparent);
+  color: var(--color-red, #d85b57);
 }
 
-.my-nt-modal input.my-nt-fluid-input {
-  width: 52px !important;
-  height: 26px !important;
-  min-height: 26px !important;
-  padding: 0 !important;
-  font-size: 0.78rem !important;
-  font-weight: var(--font-semibold, 600) !important;
-  font-variant-numeric: tabular-nums;
-  background: transparent !important;
-  box-shadow: none !important;
+.my-nt-risk-banner.is-warn {
+  background: color-mix(in oklab, var(--color-orange, #e5a158) 13%, var(--background-primary));
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--color-orange, #e5a158) 48%, transparent);
+  color: var(--color-orange, #e5a158);
 }
 
-.my-nt-modal input.my-nt-fluid-input:focus {
-  box-shadow: none !important;
+.my-nt-risk-icon {
+  display: inline-flex;
+  align-items: center;
+  margin-top: 1px;
+  flex-shrink: 0;
 }
 
-.my-nt-modal button.my-nt-fluid-add-btn {
-  width: 24px !important;
-  min-width: 24px !important;
-  height: 24px !important;
-  min-height: 24px !important;
-  padding: 0 !important;
-  border-radius: var(--radius-xs, 6px) !important;
-  background: color-mix(in oklab, var(--color-cyan, #46b5d1) 18%, transparent) !important;
-  color: var(--color-cyan, #46b5d1) !important;
-  display: inline-flex !important;
-  align-items: center !important;
-  justify-content: center !important;
+.my-nt-risk-body {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.my-nt-risk-title {
+  font-size: 0.82rem;
+  font-weight: var(--font-bold, 700);
+  line-height: 1.25;
+}
+
+.my-nt-risk-reason {
+  font-size: 0.75rem;
+  font-weight: var(--font-semi-medium, 500);
+  line-height: 1.3;
+  color: var(--text-normal);
+  opacity: 0.92;
 }
 
 .my-nt-water-log {
@@ -770,10 +916,63 @@
   background: var(--color-accent-4, var(--background-modifier-active-hover)) !important;
 }
 
+.my-nt-modal button.my-nt-suggest-item.is-risk-critical {
+  box-shadow: inset 2.5px 0 0 var(--color-red, #d85b57);
+}
+
+.my-nt-suggest-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
 .my-nt-suggest-name {
   font-size: 0.84rem;
   font-weight: var(--font-semibold, 600);
   color: var(--color-base-100, var(--text-normal));
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.my-nt-suggest-fluid {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 1px 6px;
+  border-radius: var(--pill-radius, var(--radius-l, 18px));
+  font-size: 0.68rem;
+  font-weight: var(--font-semibold, 600);
+  color: var(--color-cyan, #46b5d1);
+  background: color-mix(in oklab, var(--color-cyan, #46b5d1) 14%, transparent);
+  flex-shrink: 0;
+}
+
+.my-nt-suggest-fluid-icon {
+  display: inline-flex;
+  align-items: center;
+}
+
+.my-nt-suggest-fluid-icon svg.svg-icon {
+  width: 11px !important;
+  height: 11px !important;
+  min-width: 11px !important;
+  min-height: 11px !important;
+}
+
+.my-nt-suggest-risk.is-critical {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: var(--font-bold, 700);
+  background: var(--color-red, #d85b57);
+  color: #fff;
+  flex-shrink: 0;
 }
 
 .my-nt-suggest-meta {
@@ -1017,6 +1216,12 @@
   font-variant-numeric: tabular-nums;
 }
 
+.my-nt-portion-preview.is-water,
+.my-nt-meal-kcal.is-water,
+.my-nt-plan-kcal.is-water {
+  color: var(--color-cyan, #46b5d1);
+}
+
 /* Обычные и CTA кнопки */
 .my-nt-modal button.my-nt-btn {
   height: 32px !important;
@@ -1108,21 +1313,158 @@
 
 /* ---------- Создание / редактирование продукта ---------- */
 .my-nt-create-drawer {
-  padding: 12px 14px;
+  padding: 14px 15px;
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 11px;
+}
+
+.my-nt-drawer-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
 }
 
 .my-nt-drawer-title {
-  font-size: 0.8rem;
+  font-size: 0.86rem;
   font-weight: var(--font-semibold, 600);
   color: var(--color-base-100, var(--text-normal));
 }
 
-.my-nt-create-grid {
+.my-nt-drawer-badge {
+  padding: 2px 8px;
+  border-radius: var(--pill-radius, var(--radius-l, 18px));
+  font-size: 0.7rem;
+  font-weight: var(--font-semi-medium, 500);
+  color: var(--icon-color, var(--text-muted));
+  background: var(--trans-faint-05, var(--background-secondary));
+  box-shadow: inset 0 0 0 0.5px var(--trans-faint-25, var(--background-modifier-border));
+}
+
+.my-nt-form-macros {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.my-nt-form-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 10px 12px;
+}
+
+.my-nt-field-portion {
+  flex: 0 0 88px;
+}
+
+.my-nt-field-quality {
+  flex: 0 0 auto;
+}
+
+.my-nt-field-fluid {
+  flex: 1 1 160px;
+}
+
+.my-nt-fluid-controls {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.my-nt-modal button.my-nt-fluid-toggle {
+  height: 34px !important;
+  min-height: 34px !important;
+  padding: 0 11px !important;
+  border-radius: var(--radius-s, 8px) !important;
+  font-size: 0.78rem !important;
+  font-weight: var(--font-semi-medium, 500) !important;
+  background: var(--trans-faint-05, var(--background-secondary)) !important;
+  color: var(--icon-color, var(--text-muted)) !important;
+  box-shadow: inset 0 0 0 0.5px var(--trans-faint-25, var(--background-modifier-border)) !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 6px !important;
+  white-space: nowrap;
+}
+
+.my-nt-modal button.my-nt-fluid-toggle:hover {
+  color: var(--color-base-100, var(--text-normal)) !important;
+}
+
+.my-nt-modal button.my-nt-fluid-toggle.is-active {
+  background: color-mix(in oklab, var(--color-cyan, #46b5d1) 16%, var(--background-primary)) !important;
+  color: var(--color-cyan, #46b5d1) !important;
+  font-weight: var(--font-semibold, 600) !important;
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--color-cyan, #46b5d1) 50%, transparent) !important;
+}
+
+.my-nt-fluid-toggle-icon {
+  display: inline-flex;
+  align-items: center;
+}
+
+.my-nt-water-pct-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  height: 34px;
+  padding: 0 8px 0 4px;
+  border-radius: var(--radius-s, 8px);
+  background: var(--trans-faint-05, var(--background-secondary));
+  box-shadow: inset 0 0 0 0.5px color-mix(in oklab, var(--color-cyan, #46b5d1) 45%, var(--trans-faint-25, var(--background-modifier-border)));
+}
+
+.my-nt-water-pct-wrap.is-hidden {
+  display: none;
+}
+
+.my-nt-water-pct-wrap:focus-within {
+  box-shadow: var(--shadow-input-active, 0 0 0 2px var(--color-cyan, #46b5d1));
+}
+
+.my-nt-modal input.my-nt-water-pct-input {
+  width: 44px !important;
+  height: 28px !important;
+  min-height: 28px !important;
+  padding: 0 2px !important;
+  text-align: center;
+  font-size: 0.82rem !important;
+  font-weight: var(--font-semibold, 600) !important;
+  font-variant-numeric: tabular-nums;
+  background: transparent !important;
+  box-shadow: none !important;
+}
+
+.my-nt-modal input.my-nt-water-pct-input:focus {
+  box-shadow: none !important;
+}
+
+.my-nt-water-pct-unit {
+  font-size: 0.74rem;
+  font-weight: var(--font-semi-medium, 500);
+  color: var(--color-cyan, #46b5d1);
+}
+
+.my-nt-form-micro-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 10px;
+  border-top: 1px solid var(--trans-faint-20, var(--background-modifier-border));
+}
+
+.my-nt-form-section-label {
+  font-size: 0.72rem;
+  font-weight: var(--font-semibold, 600);
+  color: var(--text-faint);
+  letter-spacing: 0.01em;
+}
+
+.my-nt-form-micros {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 8px;
 }
 
@@ -1137,6 +1479,36 @@
   font-size: 0.72rem;
   font-weight: var(--font-semi-medium, 500);
   color: var(--icon-color, var(--text-muted));
+  white-space: nowrap;
+}
+
+.my-nt-field-caption-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 4px;
+}
+
+.my-nt-modal button.my-nt-unit-switch {
+  height: 18px !important;
+  min-height: 18px !important;
+  padding: 0 6px !important;
+  border-radius: var(--pill-radius, var(--radius-l, 18px)) !important;
+  font-size: 0.66rem !important;
+  font-weight: var(--font-semibold, 600) !important;
+  background: var(--trans-faint-05, var(--background-secondary)) !important;
+  color: var(--icon-color, var(--text-muted)) !important;
+  box-shadow: inset 0 0 0 0.5px var(--trans-faint-25, var(--background-modifier-border)) !important;
+}
+
+.my-nt-modal button.my-nt-unit-switch:hover {
+  color: var(--color-base-100, var(--text-normal)) !important;
+}
+
+.my-nt-modal button.my-nt-unit-switch.is-salt {
+  color: var(--color-orange, #e5a158) !important;
+  background: color-mix(in oklab, var(--color-orange, #e5a158) 14%, transparent) !important;
+  box-shadow: inset 0 0 0 0.5px color-mix(in oklab, var(--color-orange, #e5a158) 45%, transparent) !important;
 }
 
 .my-nt-field-input {
@@ -1150,10 +1522,47 @@
 
 .my-nt-drawer-actions {
   display: flex;
-  justify-content: flex-end;
+  justify-content: space-between;
   align-items: center;
   flex-wrap: wrap;
   gap: 8px;
+  padding-top: 10px;
+  border-top: 1px solid var(--trans-faint-20, var(--background-modifier-border));
+}
+
+.my-nt-drawer-actions-left,
+.my-nt-drawer-actions-right {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.my-nt-drawer-actions-right {
+  margin-left: auto;
+}
+
+.my-nt-modal button.my-nt-btn-ghost {
+  background: transparent !important;
+  color: var(--icon-color, var(--text-muted)) !important;
+  box-shadow: none !important;
+}
+
+.my-nt-modal button.my-nt-btn-ghost:hover {
+  background: var(--control-icon-background, var(--background-modifier-hover)) !important;
+  color: var(--color-base-100, var(--text-normal)) !important;
+}
+
+.my-nt-modal button.my-nt-drawer-del-btn,
+.my-nt-modal button.my-nt-drawer-save-btn {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 6px !important;
+}
+
+.my-nt-btn-icon {
+  display: inline-flex;
+  align-items: center;
 }
 
 /* ---------- Плановые приёмы пищи (проекция) ---------- */
@@ -1372,10 +1781,6 @@ body.is-tablet .modal.my-nt-modal-container {
   --my-nt-hit: 42px;
 }
 
-body.is-mobile .my-nt-modal button.my-nt-fluid-type-btn,
-body.is-tablet .my-nt-modal button.my-nt-fluid-type-btn,
-body.is-mobile .my-nt-modal button.my-nt-fluid-amt-btn,
-body.is-tablet .my-nt-modal button.my-nt-fluid-amt-btn,
 body.is-mobile .my-nt-modal button.my-nt-btn,
 body.is-tablet .my-nt-modal button.my-nt-btn,
 body.is-mobile .my-nt-modal button.my-nt-suggest-item,
@@ -1383,19 +1788,6 @@ body.is-tablet .my-nt-modal button.my-nt-suggest-item {
   height: 36px !important;
   min-height: 36px !important;
   padding: 0 13px !important;
-}
-
-body.is-mobile .my-nt-fluid-custom,
-body.is-tablet .my-nt-fluid-custom {
-  height: 36px;
-}
-
-body.is-mobile .my-nt-modal button.my-nt-fluid-add-btn,
-body.is-tablet .my-nt-modal button.my-nt-fluid-add-btn {
-  width: 30px !important;
-  min-width: 30px !important;
-  height: 30px !important;
-  min-height: 30px !important;
 }
 
 body.is-mobile .my-nt-water-chip,
@@ -1439,6 +1831,21 @@ body.is-mobile .my-nt-field-input,
 body.is-tablet .my-nt-field-input {
   height: 38px !important;
   min-height: 38px !important;
+}
+
+body.is-mobile .my-nt-modal button.my-nt-fluid-toggle,
+body.is-tablet .my-nt-modal button.my-nt-fluid-toggle,
+body.is-mobile .my-nt-water-pct-wrap,
+body.is-tablet .my-nt-water-pct-wrap {
+  height: 38px !important;
+  min-height: 38px !important;
+}
+
+body.is-mobile .my-nt-modal button.my-nt-unit-switch,
+body.is-tablet .my-nt-modal button.my-nt-unit-switch {
+  height: 24px !important;
+  min-height: 24px !important;
+  padding: 0 8px !important;
 }
 
 body.is-mobile .my-nt-modal button.my-nt-primary-btn,
@@ -1648,22 +2055,37 @@ body.is-phone .my-nt-search-empty {
   gap: 8px;
 }
 
-body.is-phone .my-nt-create-grid {
+body.is-phone .my-nt-form-macros {
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
 }
 
-body.is-phone .my-nt-create-grid .my-nt-labeled-field:first-child {
-  grid-column: 1 / -1;
+body.is-phone .my-nt-form-micros {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+
+body.is-phone .my-nt-field-portion {
+  flex: 1 1 96px;
+}
+
+body.is-phone .my-nt-field-fluid {
+  flex: 1 0 100%;
 }
 
 body.is-phone .my-nt-drawer-actions {
   flex-direction: column-reverse;
   align-items: stretch;
+  gap: 8px;
+}
+
+body.is-phone .my-nt-drawer-actions-left,
+body.is-phone .my-nt-drawer-actions-right {
+  width: 100%;
+  margin-left: 0;
 }
 
 body.is-phone .my-nt-drawer-actions .my-nt-btn {
-  width: 100%;
+  flex: 1 1 0;
   height: 42px !important;
   min-height: 42px !important;
 }
@@ -1744,65 +2166,21 @@ body.is-phone .my-nt-modal button.my-nt-plan-btn {
   gap: 5px !important;
 }
 
-/* Блок жидкостей */
-body.is-phone .my-nt-water-box {
+/* Аналитический блок на телефоне */
+body.is-phone .my-nt-advisor-card {
   padding: 11px 12px;
 }
 
-body.is-phone .my-nt-water-head {
-  flex-wrap: wrap;
-  gap: 4px 8px;
-}
-
-body.is-phone .my-nt-fluid-types {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+body.is-phone .my-nt-advisor-metrics {
   gap: 6px;
 }
 
-body.is-phone .my-nt-modal button.my-nt-fluid-type-btn {
+body.is-phone .my-nt-advisor-metric {
+  padding: 6px 7px;
+}
+
+body.is-phone .my-nt-suggest-left {
   width: 100%;
-  height: 38px !important;
-  min-height: 38px !important;
-  padding: 0 6px !important;
-}
-
-body.is-phone .my-nt-fluid-amounts {
-  display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: 6px;
-}
-
-body.is-phone .my-nt-modal button.my-nt-fluid-amt-btn {
-  width: 100%;
-  height: 38px !important;
-  min-height: 38px !important;
-  padding: 0 2px !important;
-  font-size: 0.78rem !important;
-}
-
-body.is-phone .my-nt-fluid-custom {
-  grid-column: 1 / -1;
-  width: 100%;
-  height: 40px;
-  margin-left: 0;
-  padding: 0 4px 0 12px;
-  justify-content: space-between;
-}
-
-body.is-phone .my-nt-modal input.my-nt-fluid-input {
-  flex: 1 1 auto;
-  width: auto !important;
-  min-width: 0;
-  height: 34px !important;
-  min-height: 34px !important;
-}
-
-body.is-phone .my-nt-modal button.my-nt-fluid-add-btn {
-  width: 32px !important;
-  min-width: 32px !important;
-  height: 32px !important;
-  min-height: 32px !important;
 }
 
 /* Список «Съедено», план и журнал воды — единый скролл и 2-строчные записи */

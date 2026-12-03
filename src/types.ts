@@ -6,6 +6,9 @@ export const DIARY_KEYS = {
   fatG: "жиры_г",
   carbsG: "углеводы_г",
   waterMl: "вода_мл",
+  sodiumMg: "натрий_мг",
+  potassiumMg: "калий_мг",
+  sugarG: "сахар_г",
   dietFlag: "диета",
 } as const;
 
@@ -60,15 +63,22 @@ export interface DailyWaterSummary {
   count: number;
 }
 
+export type FoodUnit = "г" | "мл";
+
 export interface PlannedMealEntry {
   id: string;
   foodId?: string;
   name: string;
   grams: number;
+  unit?: FoodUnit;
   kcal: number;
   protein: number;
   fat: number;
   carbs: number;
+  waterMl?: number;
+  sodiumMg?: number;
+  potassiumMg?: number;
+  sugarG?: number;
 }
 
 export interface NutritionPlanFileData {
@@ -103,6 +113,16 @@ export interface FoodItem {
   defaultGrams: number;
   isFavorite?: boolean;
   quality?: FoodQuality;
+  /** Является ли продукт жидкостью (учитывается в дневной цели воды) */
+  isFluid?: boolean;
+  /** Процент содержания воды в жидкости (0–100) */
+  waterPercent?: number;
+  /** Натрий, мг на 100 г/мл */
+  sodiumMgPer100?: number;
+  /** Калий, мг на 100 г/мл */
+  potassiumMgPer100?: number;
+  /** Сахар / быстрые углеводы, г на 100 г/мл */
+  sugarPer100?: number;
   useCount: number;
   lastUsedAt: number;
 }
@@ -154,10 +174,15 @@ export interface LoggedMealEntry {
   timeStr: string;
   name: string;
   grams: number;
+  unit?: FoodUnit;
   kcal: number;
   protein: number;
   fat: number;
   carbs: number;
+  waterMl?: number;
+  sodiumMg?: number;
+  potassiumMg?: number;
+  sugarG?: number;
 }
 
 export interface DailyMacrosSummary {
@@ -165,6 +190,65 @@ export interface DailyMacrosSummary {
   protein: number;
   fat: number;
   carbs: number;
+}
+
+export interface DailyMicroSummary {
+  waterMl: number;
+  sodiumMg: number;
+  potassiumMg: number;
+  sugarG: number;
+  trackedEntriesCount: number;
+}
+
+export interface PortionNutrition extends DailyMacrosSummary {
+  unit: FoodUnit;
+  waterMl: number;
+  sodiumMg?: number;
+  potassiumMg?: number;
+  sugarG?: number;
+}
+
+export function calculatePortionNutrition(
+  food: FoodItem | undefined,
+  amount: number
+): PortionNutrition {
+  const isFluid = Boolean(food?.isFluid);
+  const unit: FoodUnit = isFluid ? "мл" : "г";
+  if (!food || !Number.isFinite(amount) || amount <= 0) {
+    return { kcal: 0, protein: 0, fat: 0, carbs: 0, unit, waterMl: 0 };
+  }
+  const ratio = amount / 100;
+  const r1 = (n: number) => Math.round(n * 10) / 10;
+
+  let waterMl = 0;
+  if (isFluid) {
+    const pct =
+      typeof food.waterPercent === "number" && Number.isFinite(food.waterPercent)
+        ? Math.min(100, Math.max(0, food.waterPercent))
+        : 100;
+    waterMl = Math.round((amount * pct) / 100);
+  }
+
+  return {
+    kcal: Math.round(food.kcalPer100 * ratio),
+    protein: r1(food.proteinPer100 * ratio),
+    fat: r1(food.fatPer100 * ratio),
+    carbs: r1(food.carbsPer100 * ratio),
+    unit,
+    waterMl,
+    sodiumMg:
+      typeof food.sodiumMgPer100 === "number"
+        ? Math.round(food.sodiumMgPer100 * ratio)
+        : undefined,
+    potassiumMg:
+      typeof food.potassiumMgPer100 === "number"
+        ? Math.round(food.potassiumMgPer100 * ratio)
+        : undefined,
+    sugarG:
+      typeof food.sugarPer100 === "number"
+        ? r1(food.sugarPer100 * ratio)
+        : undefined,
+  };
 }
 
 export interface NutritionPluginSettings {
@@ -178,15 +262,27 @@ export interface NutritionPluginSettings {
   dietThresholdPercent: number;
   /** Автосинхронизация цели калорий, БЖУ и воды из _system/health-goal.json */
   syncWithHealthGoal: boolean;
+  /** Суточный потолок натрия (мг) для контроля отёчности */
+  dailySodiumLimitMg: number;
+  /** Суточная цель калия (мг) */
+  dailyPotassiumGoalMg: number;
+  /** Суточный лимит сахара (г) */
+  dailySugarLimitG: number;
+  /** Час начала вечернего окна (0–23), после которого усиливается контроль соли/сахара */
+  eveningCutoffHour: number;
 }
 
 export const DEFAULT_SETTINGS: NutritionPluginSettings = {
   diaryFolder: "Ежедневник",
   foodDbPath: "Знания/База продуктов.json",
   dailyCalorieGoal: 2600,
-  dailyWaterGoalMl: 2500,
+  dailyWaterGoalMl: 2650,
   dietThresholdPercent: 95,
   syncWithHealthGoal: true,
+  dailySodiumLimitMg: 2300,
+  dailyPotassiumGoalMg: 3500,
+  dailySugarLimitG: 35,
+  eveningCutoffHour: 19,
 };
 
 export function makeFoodId(): string {
@@ -309,6 +405,81 @@ export const DEFAULT_FOODS: readonly FoodItem[] = [
   },
 ];
 
+export const DEFAULT_FLUID_FOODS: readonly FoodItem[] = [
+  {
+    id: "fd_fluid_water",
+    name: "Вода",
+    kcalPer100: 0,
+    proteinPer100: 0,
+    fatPer100: 0,
+    carbsPer100: 0,
+    defaultGrams: 300,
+    isFavorite: true,
+    quality: "base",
+    isFluid: true,
+    waterPercent: 100,
+    sodiumMgPer100: 0,
+    potassiumMgPer100: 0,
+    sugarPer100: 0,
+    useCount: 0,
+    lastUsedAt: 0,
+  },
+  {
+    id: "fd_fluid_tea",
+    name: "Чай без сахара",
+    kcalPer100: 0,
+    proteinPer100: 0,
+    fatPer100: 0,
+    carbsPer100: 0,
+    defaultGrams: 250,
+    isFavorite: false,
+    quality: "base",
+    isFluid: true,
+    waterPercent: 95,
+    sodiumMgPer100: 2,
+    potassiumMgPer100: 25,
+    sugarPer100: 0,
+    useCount: 0,
+    lastUsedAt: 0,
+  },
+  {
+    id: "fd_fluid_coffee",
+    name: "Кофе чёрный",
+    kcalPer100: 2,
+    proteinPer100: 0.1,
+    fatPer100: 0,
+    carbsPer100: 0,
+    defaultGrams: 200,
+    isFavorite: false,
+    quality: "base",
+    isFluid: true,
+    waterPercent: 85,
+    sodiumMgPer100: 2,
+    potassiumMgPer100: 49,
+    sugarPer100: 0,
+    useCount: 0,
+    lastUsedAt: 0,
+  },
+  {
+    id: "fd_fluid_milk_25",
+    name: "Молоко 2.5%",
+    kcalPer100: 52,
+    proteinPer100: 2.8,
+    fatPer100: 2.5,
+    carbsPer100: 4.7,
+    defaultGrams: 250,
+    isFavorite: false,
+    quality: "base",
+    isFluid: true,
+    waterPercent: 87,
+    sodiumMgPer100: 44,
+    potassiumMgPer100: 146,
+    sugarPer100: 4.7,
+    useCount: 0,
+    lastUsedAt: 0,
+  },
+];
+
 export function cloneDefaultFoods(): FoodItem[] {
-  return DEFAULT_FOODS.map((f) => ({ ...f }));
+  return [...DEFAULT_FOODS, ...DEFAULT_FLUID_FOODS].map((f) => ({ ...f }));
 }

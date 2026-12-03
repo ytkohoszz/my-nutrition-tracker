@@ -47,6 +47,18 @@ function migrateSettings(raw: unknown): NutritionPluginSettings {
     );
   }
 
+  const clampInt = (
+    val: unknown,
+    min: number,
+    max: number,
+    fallback: number
+  ): number => {
+    if (typeof val === "number" && Number.isFinite(val)) {
+      return Math.min(max, Math.max(min, Math.round(val)));
+    }
+    return fallback;
+  };
+
   return {
     diaryFolder:
       typeof s.diaryFolder === "string" && s.diaryFolder.trim()
@@ -63,6 +75,30 @@ function migrateSettings(raw: unknown): NutritionPluginSettings {
       typeof s.syncWithHealthGoal === "boolean"
         ? s.syncWithHealthGoal
         : DEFAULT_SETTINGS.syncWithHealthGoal,
+    dailySodiumLimitMg: clampInt(
+      s.dailySodiumLimitMg,
+      500,
+      10000,
+      DEFAULT_SETTINGS.dailySodiumLimitMg
+    ),
+    dailyPotassiumGoalMg: clampInt(
+      s.dailyPotassiumGoalMg,
+      1000,
+      10000,
+      DEFAULT_SETTINGS.dailyPotassiumGoalMg
+    ),
+    dailySugarLimitG: clampInt(
+      s.dailySugarLimitG,
+      5,
+      300,
+      DEFAULT_SETTINGS.dailySugarLimitG
+    ),
+    eveningCutoffHour: clampInt(
+      s.eveningCutoffHour,
+      12,
+      23,
+      DEFAULT_SETTINGS.eveningCutoffHour
+    ),
   };
 }
 
@@ -195,6 +231,72 @@ class NutritionTrackerSettingTab extends PluginSettingTab {
           this.plugin.foodStore.setDbPath(next);
           this.plugin.requestSaveSettings();
         })
+      );
+
+    containerEl.createEl("h4", { text: "Контроль водного баланса и отёчности" });
+
+    new Setting(containerEl)
+      .setName("Дневной лимит натрия (мг)")
+      .setDesc("По умолчанию 2300 мг (≈ 5.8 г соли)")
+      .addText((text) =>
+        text
+          .setPlaceholder("2300")
+          .setValue(String(this.plugin.settings.dailySodiumLimitMg))
+          .onChange((val) => {
+            const n = Math.round(Number(val.trim()));
+            if (Number.isFinite(n) && n >= 500 && n <= 10000) {
+              this.plugin.settings.dailySodiumLimitMg = n;
+              this.plugin.requestSaveSettings();
+            }
+          })
+      );
+
+    new Setting(containerEl)
+      .setName("Дневная цель калия (мг)")
+      .setDesc("По умолчанию 3500 мг — противовес натрию для вывода жидкости")
+      .addText((text) =>
+        text
+          .setPlaceholder("3500")
+          .setValue(String(this.plugin.settings.dailyPotassiumGoalMg))
+          .onChange((val) => {
+            const n = Math.round(Number(val.trim()));
+            if (Number.isFinite(n) && n >= 1000 && n <= 10000) {
+              this.plugin.settings.dailyPotassiumGoalMg = n;
+              this.plugin.requestSaveSettings();
+            }
+          })
+      );
+
+    new Setting(containerEl)
+      .setName("Дневной лимит сахара (г)")
+      .setDesc("По умолчанию 35 г — снижает инсулиновую задержку натрия")
+      .addText((text) =>
+        text
+          .setPlaceholder("35")
+          .setValue(String(this.plugin.settings.dailySugarLimitG))
+          .onChange((val) => {
+            const n = Math.round(Number(val.trim()));
+            if (Number.isFinite(n) && n >= 5 && n <= 300) {
+              this.plugin.settings.dailySugarLimitG = n;
+              this.plugin.requestSaveSettings();
+            }
+          })
+      );
+
+    new Setting(containerEl)
+      .setName("Начало вечернего окна (час)")
+      .setDesc("После этого часа (по умолчанию 19:00) усиливаются предупреждения по соли и сахару")
+      .addText((text) =>
+        text
+          .setPlaceholder("19")
+          .setValue(String(this.plugin.settings.eveningCutoffHour))
+          .onChange((val) => {
+            const n = Math.round(Number(val.trim()));
+            if (Number.isFinite(n) && n >= 12 && n <= 23) {
+              this.plugin.settings.eveningCutoffHour = n;
+              this.plugin.requestSaveSettings();
+            }
+          })
       );
   }
 }

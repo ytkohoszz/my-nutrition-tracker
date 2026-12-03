@@ -2,7 +2,9 @@ import { App, TFile, normalizePath } from "obsidian";
 import {
   DIARY_KEYS,
   DailyMacrosSummary,
+  DailyMicroSummary,
   DailyWaterSummary,
+  FoodUnit,
   HEALTH_GOAL_FILE_PATH,
   HealthGoalMode,
   HealthGoalSnapshot,
@@ -19,7 +21,12 @@ import {
 } from "./types";
 
 const MEAL_LINE_REGEX =
-  /^-\s*(?:(\d{2}:\d{2})\s*·\s*)?(.+?)\s*·\s*([0-9]+(?:[.,][0-9]+)?)\s*г(?:\s*\([^)]*\))?\s*·\s*([0-9]+(?:[.,][0-9]+)?)\s*ккал\s*·\s*Б:\s*([0-9]+(?:[.,][0-9]+)?)\s*·\s*Ж:\s*([0-9]+(?:[.,][0-9]+)?)\s*·\s*У:\s*([0-9]+(?:[.,][0-9]+)?)\s*$/i;
+  /^-\s*(?:(\d{1,2}:\d{2})\s*·\s*)?(.+?)\s*·\s*([0-9]+(?:[.,][0-9]+)?)\s*(г|мл)(?:\s*\([^)]*\))?\s*·\s*([0-9]+(?:[.,][0-9]+)?)\s*ккал\s*·\s*Б:\s*([0-9]+(?:[.,][0-9]+)?)\s*·\s*Ж:\s*([0-9]+(?:[.,][0-9]+)?)\s*·\s*У:\s*([0-9]+(?:[.,][0-9]+)?)(?:\s*·\s*(.+))?\s*$/i;
+
+const TAIL_WATER_RE = /(?:^|·)\s*Вода:\s*([0-9]+(?:[.,][0-9]+)?)\s*мл/i;
+const TAIL_NA_RE = /(?:^|·)\s*Na:\s*([0-9]+(?:[.,][0-9]+)?)\s*мг/i;
+const TAIL_K_RE = /(?:^|·)\s*K:\s*([0-9]+(?:[.,][0-9]+)?)\s*мг/i;
+const TAIL_SUGAR_RE = /(?:^|·)\s*Сах:\s*([0-9]+(?:[.,][0-9]+)?)\s*г/i;
 
 const FLUID_LINE_REGEX =
   /^-\s*(?:(\d{1,2}:\d{2})\s*·\s*)?(.+?)\s*·\s*([0-9]+(?:[.,][0-9]+)?)\s*мл(?:\s*·\s*=\s*([0-9]+(?:[.,][0-9]+)?)\s*мл(?:\s*воды)?)?\s*$/i;
@@ -220,22 +227,45 @@ export function parseMealsFromDiaryContent(content: string): LoggedMealEntry[] {
     const timeStr = (m[1] ?? "").trim();
     const name = (m[2] ?? "").trim();
     const grams = Number((m[3] ?? "0").replace(",", "."));
-    const kcal = Number((m[4] ?? "0").replace(",", "."));
-    const protein = Number((m[5] ?? "0").replace(",", "."));
-    const fat = Number((m[6] ?? "0").replace(",", "."));
-    const carbs = Number((m[7] ?? "0").replace(",", "."));
+    const rawUnit = (m[4] ?? "г").toLowerCase();
+    const unit: FoodUnit = rawUnit === "мл" ? "мл" : "г";
+    const kcal = Number((m[5] ?? "0").replace(",", "."));
+    const protein = Number((m[6] ?? "0").replace(",", "."));
+    const fat = Number((m[7] ?? "0").replace(",", "."));
+    const carbs = Number((m[8] ?? "0").replace(",", "."));
+    const tail = (m[9] ?? "").trim();
 
     if (!name || !Number.isFinite(grams)) continue;
+
+    const parseTailNum = (re: RegExp): number | undefined => {
+      if (!tail) return undefined;
+      const tm = tail.match(re);
+      if (!tm || !tm[1]) return undefined;
+      const n = Number(tm[1].replace(",", "."));
+      return Number.isFinite(n) && n >= 0 ? n : undefined;
+    };
+
+    const waterMl = parseTailNum(TAIL_WATER_RE);
+    const sodiumMg = parseTailNum(TAIL_NA_RE);
+    const potassiumMg = parseTailNum(TAIL_K_RE);
+    const sugarG = parseTailNum(TAIL_SUGAR_RE);
 
     entries.push({
       lineIndex: i,
       timeStr,
       name,
       grams: round1(grams),
+      unit,
       kcal: Math.round(kcal),
       protein: round1(protein),
       fat: round1(fat),
       carbs: round1(carbs),
+      ...(waterMl !== undefined ? { waterMl: Math.round(waterMl) } : {}),
+      ...(sodiumMg !== undefined ? { sodiumMg: Math.round(sodiumMg) } : {}),
+      ...(potassiumMg !== undefined
+        ? { potassiumMg: Math.round(potassiumMg) }
+        : {}),
+      ...(sugarG !== undefined ? { sugarG: round1(sugarG) } : {}),
     });
   }
   return entries;
@@ -260,16 +290,69 @@ export function sumDailyMacros(entries: LoggedMealEntry[]): DailyMacrosSummary {
   };
 }
 
+export function sumDailyMicros(entries: LoggedMealEntry[]): DailyMicroSummary {
+  let waterMl = 0;
+  let sodiumMg = 0;
+  let potassiumMg = 0;
+  let sugarG = 0;
+  let trackedEntriesCount = 0;
+
+  for (const e of entries) {
+    if (typeof e.waterMl === "number" && e.waterMl > 0) {
+      waterMl += e.waterMl;
+    }
+    const hasMicro =
+      e.sodiumMg !== undefined ||
+      e.potassiumMg !== undefined ||
+      e.sugarG !== undefined;
+    if (hasMicro) {
+      trackedEntriesCount++;
+      if (typeof e.sodiumMg === "number") sodiumMg += e.sodiumMg;
+      if (typeof e.potassiumMg === "number") potassiumMg += e.potassiumMg;
+      if (typeof e.sugarG === "number") sugarG += e.sugarG;
+    }
+  }
+
+  return {
+    waterMl: Math.round(waterMl),
+    sodiumMg: Math.round(sodiumMg),
+    potassiumMg: Math.round(potassiumMg),
+    sugarG: round1(sugarG),
+    trackedEntriesCount,
+  };
+}
+
 export function formatMealMarkdownLine(entry: {
   timeStr: string;
   name: string;
   grams: number;
+  unit?: FoodUnit;
   kcal: number;
   protein: number;
   fat: number;
   carbs: number;
+  waterMl?: number;
+  sodiumMg?: number;
+  potassiumMg?: number;
+  sugarG?: number;
 }): string {
-  return `- ${entry.timeStr} · ${entry.name} · ${round1(entry.grams)} г · ${Math.round(entry.kcal)} ккал · Б: ${round1(entry.protein)} · Ж: ${round1(entry.fat)} · У: ${round1(entry.carbs)}`;
+  const unit = entry.unit ?? "г";
+  const parts = [
+    `- ${entry.timeStr} · ${entry.name} · ${round1(entry.grams)} ${unit} · ${Math.round(entry.kcal)} ккал · Б: ${round1(entry.protein)} · Ж: ${round1(entry.fat)} · У: ${round1(entry.carbs)}`,
+  ];
+  if (typeof entry.waterMl === "number" && entry.waterMl > 0) {
+    parts.push(`Вода: ${Math.round(entry.waterMl)} мл`);
+  }
+  if (typeof entry.sodiumMg === "number" && entry.sodiumMg > 0) {
+    parts.push(`Na: ${Math.round(entry.sodiumMg)} мг`);
+  }
+  if (typeof entry.potassiumMg === "number" && entry.potassiumMg > 0) {
+    parts.push(`K: ${Math.round(entry.potassiumMg)} мг`);
+  }
+  if (typeof entry.sugarG === "number" && entry.sugarG > 0) {
+    parts.push(`Сах: ${round1(entry.sugarG)} г`);
+  }
+  return parts.join(" · ");
 }
 
 export function getDietThresholdPercent(
@@ -372,9 +455,15 @@ export async function syncMacrosToDiaryFrontmatter(
   dateISO: string,
   entries: LoggedMealEntry[],
   allowClearWhenEmpty = false,
-  healthGoal: HealthGoalSnapshot | null = null
+  healthGoal: HealthGoalSnapshot | null = null,
+  legacyFluidEntries: LoggedFluidEntry[] = [],
+  syncWaterClear = false
 ): Promise<DailyMacrosSummary> {
   const totals = sumDailyMacros(entries);
+  const micros = sumDailyMicros(entries);
+  const legacyWaterMl = sumDailyWater(legacyFluidEntries).waterMl;
+  const combinedWaterMl = micros.waterMl + legacyWaterMl;
+
   if (entries.length === 0 && !allowClearWhenEmpty) {
     return totals;
   }
@@ -405,6 +494,9 @@ export async function syncMacrosToDiaryFrontmatter(
         delete fm[DIARY_KEYS.proteinG];
         delete fm[DIARY_KEYS.fatG];
         delete fm[DIARY_KEYS.carbsG];
+        delete fm[DIARY_KEYS.sodiumMg];
+        delete fm[DIARY_KEYS.potassiumMg];
+        delete fm[DIARY_KEYS.sugarG];
         if (goal !== null) {
           fm[DIARY_KEYS.dietFlag] = false;
         }
@@ -413,6 +505,17 @@ export async function syncMacrosToDiaryFrontmatter(
         fm[DIARY_KEYS.proteinG] = totals.protein;
         fm[DIARY_KEYS.fatG] = totals.fat;
         fm[DIARY_KEYS.carbsG] = totals.carbs;
+
+        if (micros.sodiumMg > 0) fm[DIARY_KEYS.sodiumMg] = micros.sodiumMg;
+        else delete fm[DIARY_KEYS.sodiumMg];
+
+        if (micros.potassiumMg > 0)
+          fm[DIARY_KEYS.potassiumMg] = micros.potassiumMg;
+        else delete fm[DIARY_KEYS.potassiumMg];
+
+        if (micros.sugarG > 0) fm[DIARY_KEYS.sugarG] = micros.sugarG;
+        else delete fm[DIARY_KEYS.sugarG];
+
         if (goal !== null) {
           const ev = evaluateDietCompletion(
             totals.kcal,
@@ -422,6 +525,12 @@ export async function syncMacrosToDiaryFrontmatter(
           );
           fm[DIARY_KEYS.dietFlag] = ev.isDone;
         }
+      }
+
+      if (combinedWaterMl > 0) {
+        fm[DIARY_KEYS.waterMl] = combinedWaterMl;
+      } else if (syncWaterClear) {
+        delete fm[DIARY_KEYS.waterMl];
       }
     }
   );
@@ -436,10 +545,15 @@ export async function appendMealToDiary(
   meal: {
     name: string;
     grams: number;
+    unit?: FoodUnit;
     kcal: number;
     protein: number;
     fat: number;
     carbs: number;
+    waterMl?: number;
+    sodiumMg?: number;
+    potassiumMg?: number;
+    sugarG?: number;
   },
   healthGoal: HealthGoalSnapshot | null = null
 ): Promise<void> {
@@ -472,6 +586,7 @@ export async function appendMealToDiary(
   await app.vault.modify(file, nextContent);
 
   const updatedEntries = parseMealsFromDiaryContent(nextContent);
+  const legacyFluids = parseFluidsFromDiaryContent(nextContent);
   await syncMacrosToDiaryFrontmatter(
     app,
     settings,
@@ -479,7 +594,9 @@ export async function appendMealToDiary(
     dateISO,
     updatedEntries,
     true,
-    healthGoal
+    healthGoal,
+    legacyFluids,
+    Boolean(meal.waterMl && meal.waterMl > 0)
   );
 }
 
@@ -569,25 +686,31 @@ export async function syncWaterToDiaryFrontmatter(
   app: App,
   diaryFile: TFile,
   entries: LoggedFluidEntry[],
-  allowClearWhenEmpty = false
+  allowClearWhenEmpty = false,
+  mealWaterMl = 0
 ): Promise<DailyWaterSummary> {
   const totals = sumDailyWater(entries);
-  if (entries.length === 0 && !allowClearWhenEmpty) {
+  const combinedWaterMl = totals.waterMl + Math.max(0, Math.round(mealWaterMl));
+  if (entries.length === 0 && mealWaterMl <= 0 && !allowClearWhenEmpty) {
     return totals;
   }
 
   await app.fileManager.processFrontMatter(
     diaryFile,
     (fm: Record<string, unknown>) => {
-      if (entries.length === 0) {
+      if (combinedWaterMl <= 0) {
         delete fm[DIARY_KEYS.waterMl];
       } else {
-        fm[DIARY_KEYS.waterMl] = totals.waterMl;
+        fm[DIARY_KEYS.waterMl] = combinedWaterMl;
       }
     }
   );
 
-  return totals;
+  return {
+    volumeMl: totals.volumeMl,
+    waterMl: combinedWaterMl,
+    count: totals.count,
+  };
 }
 
 export async function appendFluidToDiary(
@@ -629,7 +752,8 @@ export async function appendFluidToDiary(
   await app.vault.modify(file, nextContent);
 
   const updatedEntries = parseFluidsFromDiaryContent(nextContent);
-  await syncWaterToDiaryFrontmatter(app, file, updatedEntries, true);
+  const mealWaterMl = sumDailyMicros(parseMealsFromDiaryContent(nextContent)).waterMl;
+  await syncWaterToDiaryFrontmatter(app, file, updatedEntries, true, mealWaterMl);
 }
 
 function sanitizePlannedMeal(raw: unknown): PlannedMealEntry | null {
@@ -643,15 +767,30 @@ function sanitizePlannedMeal(raw: unknown): PlannedMealEntry | null {
   const carbs = Number(r.carbs);
   if (!name || !Number.isFinite(grams) || grams <= 0) return null;
 
+  const optPos = (v: unknown): number | undefined => {
+    const n = Number(v);
+    return Number.isFinite(n) && n >= 0 ? n : undefined;
+  };
+  const waterMl = optPos(r.waterMl);
+  const sodiumMg = optPos(r.sodiumMg);
+  const potassiumMg = optPos(r.potassiumMg);
+  const sugarG = optPos(r.sugarG);
+  const unit: FoodUnit | undefined = r.unit === "мл" ? "мл" : r.unit === "г" ? "г" : undefined;
+
   return {
     id: typeof r.id === "string" && r.id.trim() ? r.id.trim() : makePlanId(),
     foodId: typeof r.foodId === "string" && r.foodId.trim() ? r.foodId.trim() : undefined,
     name,
     grams: round1(grams),
+    ...(unit ? { unit } : {}),
     kcal: Number.isFinite(kcal) && kcal >= 0 ? Math.round(kcal) : 0,
     protein: Number.isFinite(protein) && protein >= 0 ? round1(protein) : 0,
     fat: Number.isFinite(fat) && fat >= 0 ? round1(fat) : 0,
     carbs: Number.isFinite(carbs) && carbs >= 0 ? round1(carbs) : 0,
+    ...(waterMl !== undefined ? { waterMl: Math.round(waterMl) } : {}),
+    ...(sodiumMg !== undefined ? { sodiumMg: Math.round(sodiumMg) } : {}),
+    ...(potassiumMg !== undefined ? { potassiumMg: Math.round(potassiumMg) } : {}),
+    ...(sugarG !== undefined ? { sugarG: round1(sugarG) } : {}),
   };
 }
 
@@ -723,10 +862,21 @@ export async function addPlannedMeal(
     foodId: meal.foodId,
     name: meal.name,
     grams: round1(meal.grams),
+    ...(meal.unit ? { unit: meal.unit } : {}),
     kcal: Math.round(meal.kcal),
     protein: round1(meal.protein),
     fat: round1(meal.fat),
     carbs: round1(meal.carbs),
+    ...(typeof meal.waterMl === "number" && meal.waterMl > 0
+      ? { waterMl: Math.round(meal.waterMl) }
+      : {}),
+    ...(typeof meal.sodiumMg === "number"
+      ? { sodiumMg: Math.round(meal.sodiumMg) }
+      : {}),
+    ...(typeof meal.potassiumMg === "number"
+      ? { potassiumMg: Math.round(meal.potassiumMg) }
+      : {}),
+    ...(typeof meal.sugarG === "number" ? { sugarG: round1(meal.sugarG) } : {}),
   };
   const current = data.byDate[dateISO] ?? [];
   data.byDate[dateISO] = [...current, created];
@@ -791,7 +941,8 @@ export async function deleteFluidFromDiary(
   await app.vault.modify(file, nextContent);
 
   const updatedEntries = parseFluidsFromDiaryContent(nextContent);
-  await syncWaterToDiaryFrontmatter(app, file, updatedEntries, true);
+  const mealWaterMl = sumDailyMicros(parseMealsFromDiaryContent(nextContent)).waterMl;
+  await syncWaterToDiaryFrontmatter(app, file, updatedEntries, true, mealWaterMl);
 }
 
 export async function deleteMealFromDiary(
@@ -807,13 +958,16 @@ export async function deleteMealFromDiary(
   const raw = await app.vault.read(file);
   const lines = raw.split(/\r?\n/);
   if (lineIndex < 0 || lineIndex >= lines.length) return;
-  if (!MEAL_LINE_REGEX.test((lines[lineIndex] ?? "").trim())) return;
+  const targetLine = (lines[lineIndex] ?? "").trim();
+  if (!MEAL_LINE_REGEX.test(targetLine)) return;
 
+  const removedHadWater = TAIL_WATER_RE.test(targetLine);
   lines.splice(lineIndex, 1);
   const nextContent = lines.join("\n");
   await app.vault.modify(file, nextContent);
 
   const updatedEntries = parseMealsFromDiaryContent(nextContent);
+  const legacyFluids = parseFluidsFromDiaryContent(nextContent);
   await syncMacrosToDiaryFrontmatter(
     app,
     settings,
@@ -821,6 +975,8 @@ export async function deleteMealFromDiary(
     dateISO,
     updatedEntries,
     true,
-    healthGoal
+    healthGoal,
+    legacyFluids,
+    removedHadWater
   );
 }

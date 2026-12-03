@@ -1,5 +1,6 @@
 import { App, TFile, normalizePath } from "obsidian";
 import {
+  DEFAULT_FLUID_FOODS,
   FoodCatalogFileData,
   FoodItem,
   FoodQuality,
@@ -41,6 +42,22 @@ function sanitizeFoodItem(raw: unknown): FoodItem | null {
           carbsPer100,
         });
 
+  const optNum = (v: unknown): number | undefined => {
+    if (v === undefined || v === null || v === "") return undefined;
+    const n = typeof v === "number" ? v : Number(String(v).replace(",", "."));
+    return Number.isFinite(n) && n >= 0 ? round1(n) : undefined;
+  };
+
+  const isFluid = Boolean(f.isFluid);
+  const rawWaterPct = optNum(f.waterPercent);
+  const waterPercent = isFluid
+    ? Math.min(100, Math.max(0, Math.round(rawWaterPct ?? 100)))
+    : undefined;
+
+  const sodiumRaw = optNum(f.sodiumMgPer100);
+  const potassiumRaw = optNum(f.potassiumMgPer100);
+  const sugarRaw = optNum(f.sugarPer100);
+
   return {
     id,
     name,
@@ -51,6 +68,12 @@ function sanitizeFoodItem(raw: unknown): FoodItem | null {
     defaultGrams: num(f.defaultGrams, 100) || 100,
     isFavorite: Boolean(f.isFavorite),
     quality,
+    ...(isFluid ? { isFluid: true, waterPercent } : {}),
+    ...(sodiumRaw !== undefined ? { sodiumMgPer100: Math.round(sodiumRaw) } : {}),
+    ...(potassiumRaw !== undefined
+      ? { potassiumMgPer100: Math.round(potassiumRaw) }
+      : {}),
+    ...(sugarRaw !== undefined ? { sugarPer100: sugarRaw } : {}),
     useCount: Math.max(0, Math.round(num(f.useCount, 0))),
     lastUsedAt: Math.max(0, Math.round(num(f.lastUsedAt, 0))),
   };
@@ -108,6 +131,9 @@ async load(): Promise<void> {
             .map(sanitizeFoodItem)
             .filter((x): x is FoodItem => x !== null);
           this.foods = valid;
+          if (this.ensureDefaultFluids()) {
+            await this.saveNow();
+          }
           return;
         }
       } catch {
@@ -117,6 +143,21 @@ async load(): Promise<void> {
 
     this.foods = cloneDefaultFoods();
     await this.saveNow();
+  }
+
+  private ensureDefaultFluids(): boolean {
+    if (this.foods.some((f) => f.isFluid)) return false;
+    const existingNames = new Set(
+      this.foods.map((f) => f.name.trim().toLowerCase())
+    );
+    let added = false;
+    for (const preset of DEFAULT_FLUID_FOODS) {
+      if (!existingNames.has(preset.name.toLowerCase())) {
+        this.foods.push({ ...preset });
+        added = true;
+      }
+    }
+    return added;
   }
 
   getAllFoods(): readonly FoodItem[] {
@@ -168,6 +209,29 @@ async load(): Promise<void> {
             carbsPer100: draft.carbsPer100,
           });
 
+    const isFluid = Boolean(draft.isFluid);
+    const waterPercent = isFluid
+      ? Math.min(100, Math.max(0, Math.round(draft.waterPercent ?? 100)))
+      : undefined;
+    const sodiumMgPer100 =
+      typeof draft.sodiumMgPer100 === "number" &&
+      Number.isFinite(draft.sodiumMgPer100) &&
+      draft.sodiumMgPer100 >= 0
+        ? Math.round(draft.sodiumMgPer100)
+        : undefined;
+    const potassiumMgPer100 =
+      typeof draft.potassiumMgPer100 === "number" &&
+      Number.isFinite(draft.potassiumMgPer100) &&
+      draft.potassiumMgPer100 >= 0
+        ? Math.round(draft.potassiumMgPer100)
+        : undefined;
+    const sugarPer100 =
+      typeof draft.sugarPer100 === "number" &&
+      Number.isFinite(draft.sugarPer100) &&
+      draft.sugarPer100 >= 0
+        ? round1(draft.sugarPer100)
+        : undefined;
+
     if (existing) {
       existing.name = cleanName;
       existing.kcalPer100 = round1(draft.kcalPer100);
@@ -177,6 +241,20 @@ async load(): Promise<void> {
       existing.defaultGrams = round1(draft.defaultGrams || 100);
       existing.isFavorite = Boolean(draft.isFavorite);
       existing.quality = resolvedQuality;
+      if (isFluid) {
+        existing.isFluid = true;
+        existing.waterPercent = waterPercent;
+      } else {
+        delete existing.isFluid;
+        delete existing.waterPercent;
+      }
+      if (sodiumMgPer100 !== undefined) existing.sodiumMgPer100 = sodiumMgPer100;
+      else delete existing.sodiumMgPer100;
+      if (potassiumMgPer100 !== undefined)
+        existing.potassiumMgPer100 = potassiumMgPer100;
+      else delete existing.potassiumMgPer100;
+      if (sugarPer100 !== undefined) existing.sugarPer100 = sugarPer100;
+      else delete existing.sugarPer100;
       this.requestSave();
       return existing;
     }
@@ -191,6 +269,10 @@ async load(): Promise<void> {
       defaultGrams: round1(draft.defaultGrams || 100),
       isFavorite: Boolean(draft.isFavorite),
       quality: resolvedQuality,
+      ...(isFluid ? { isFluid: true, waterPercent } : {}),
+      ...(sodiumMgPer100 !== undefined ? { sodiumMgPer100 } : {}),
+      ...(potassiumMgPer100 !== undefined ? { potassiumMgPer100 } : {}),
+      ...(sugarPer100 !== undefined ? { sugarPer100 } : {}),
       useCount: 1,
       lastUsedAt: Date.now(),
     };
@@ -247,7 +329,7 @@ async load(): Promise<void> {
 
 async saveNow(): Promise<void> {
     const payload: FoodCatalogFileData = {
-      version: 2,
+      version: 3,
       foods: this.foods.map((f) => ({ ...f })),
     };
     const jsonText = JSON.stringify(payload, null, 2);
