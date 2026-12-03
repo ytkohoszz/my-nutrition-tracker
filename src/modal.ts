@@ -11,10 +11,8 @@ import {
   LoggedFluidEntry,
   LoggedMealEntry,
   PlannedMealEntry,
-  SugarType,
   calculatePortionNutrition,
   inferFoodQuality,
-  inferSugarType,
 } from "./types";
 import {
   addPlannedMeal,
@@ -75,7 +73,6 @@ export class NutritionTrackerModal extends Modal {
     sodiumMg: 0,
     potassiumMg: 0,
     sugarG: 0,
-    naturalSugarG: 0,
     trackedEntriesCount: 0,
   };
   private currentWaterTotals: DailyWaterSummary = {
@@ -103,8 +100,6 @@ export class NutritionTrackerModal extends Modal {
     sodiumInputMode: "mg" | "salt";
     potassiumMgPer100: string;
     sugarPer100: string;
-    sugarType: SugarType;
-    sugarTypeManual: boolean;
   } = {
     name: "",
     kcalPer100: "",
@@ -120,8 +115,6 @@ export class NutritionTrackerModal extends Modal {
     sodiumInputMode: "mg",
     potassiumMgPer100: "",
     sugarPer100: "",
-    sugarType: "added",
-    sugarTypeManual: false,
   };
 
   private headerEl!: HTMLElement;
@@ -235,8 +228,6 @@ export class NutritionTrackerModal extends Modal {
       sodiumInputMode: "mg",
       potassiumMgPer100: "",
       sugarPer100: "",
-      sugarType: inferSugarType({ name: initialName.trim() }),
-      sugarTypeManual: false,
     };
     this.renderAdder();
   }
@@ -268,8 +259,6 @@ export class NutritionTrackerModal extends Modal {
           : "",
       sugarPer100:
         food.sugarPer100 !== undefined ? String(food.sugarPer100) : "",
-      sugarType: food.sugarType ?? inferSugarType(food),
-      sugarTypeManual: food.sugarType !== undefined,
     };
     this.renderAdder();
   }
@@ -1149,18 +1138,7 @@ private renderAdder(): void {
         addExtraChip("K", `${activeFood.potassiumMgPer100} мг`);
       }
       if (activeFood.sugarPer100 !== undefined) {
-        const sType = activeFood.sugarType ?? inferSugarType(activeFood);
-        const sChip = extrasRow.createSpan(
-          "my-nt-spec-chip" + (sType === "natural" ? " is-natural" : "")
-        );
-        sChip.createSpan({
-          cls: "my-nt-spec-chip-label",
-          text: sType === "natural" ? "Прир. сахар" : "Доб. сахар",
-        });
-        sChip.createSpan({
-          cls: "my-nt-spec-chip-val",
-          text: `${activeFood.sugarPer100} г`,
-        });
+        addExtraChip("Сахар", `${activeFood.sugarPer100} г`);
       }
     }
 
@@ -1291,7 +1269,6 @@ private renderAdder(): void {
             sodiumMg: calc.sodiumMg,
             potassiumMg: calc.potassiumMg,
             sugarG: calc.sugarG,
-            naturalSugarG: calc.naturalSugarG,
           },
           this.plugin.settings.syncWithHealthGoal ? this.plugin.healthGoal : null
         );
@@ -1346,7 +1323,6 @@ private renderAdder(): void {
           sodiumMg: calc.sodiumMg,
           potassiumMg: calc.potassiumMg,
           sugarG: calc.sugarG,
-          naturalSugarG: calc.naturalSugarG,
         });
         this.selectedFoodId = "";
         new Notice(
@@ -1455,8 +1431,8 @@ private renderAdder(): void {
       const baseSub = `${isMinGoal ? "цель" : "лимит"} ${target} ${unit}`;
       box.createSpan({
         cls: "my-nt-advisor-metric-sub",
-        text: extraSub ? `${baseSub} · ${extraSub}` : baseSub,
-        attr: { title: extraSub ? `${baseSub} (${extraSub})` : null },
+        text: baseSub,
+        attr: { title: extraSub ?? null },
       });
     };
 
@@ -1476,13 +1452,13 @@ private renderAdder(): void {
       true
     );
     renderMetric(
-      "Доб. сахар",
+      "Сахар",
       report.sugar.current,
       report.sugar.target,
       "г",
       report.sugar.level,
       false,
-      report.naturalSugarG > 0 ? `+${report.naturalSugarG} прир.` : undefined
+      "Добавленный сахар (сладости, снеки, соусы) — природный из фруктов и молочки не учитывается"
     );
 
     if (report.avoidList.length > 0) {
@@ -1565,8 +1541,6 @@ private renderAdder(): void {
       return { lbl, capEl, inp };
     };
 
-    let syncSugarTypePill: (() => void) | null = null;
-
     // Ряд 1: Название во всю ширину
     mkField(
       drawer,
@@ -1576,10 +1550,6 @@ private renderAdder(): void {
       false,
       (v) => {
         this.newFoodDraft.name = v;
-        if (!this.newFoodDraft.sugarTypeManual) {
-          this.newFoodDraft.sugarType = inferSugarType({ name: v });
-          syncSugarTypePill?.();
-        }
       }
     );
 
@@ -1782,46 +1752,21 @@ private renderAdder(): void {
         this.newFoodDraft.potassiumMgPer100 = v;
       }
     );
+    mkField(
+      microsRow,
+      "Сахар, г",
+      "необяз.",
+      this.newFoodDraft.sugarPer100,
+      true,
+      (v) => {
+        this.newFoodDraft.sugarPer100 = v;
+      }
+    );
 
-    // Сахар с переключателем добавл. / природн.
-    const sugarWrap = microsRow.createDiv("my-nt-labeled-field");
-    const sugarCapRow = sugarWrap.createDiv("my-nt-field-caption-row");
-    sugarCapRow.createSpan({ cls: "my-nt-field-caption", text: "Сахар, г" });
-    const sugarTypeBtn = sugarCapRow.createEl("button", {
-      cls: "my-nt-unit-switch",
-      attr: {
-        type: "button",
-        title:
-          "Переключить тип сахара: добавленный (идёт в лимит 35 г по ВОЗ) ↔ природный (фрукты, сухофрукты, молочка — не входит в лимит)",
-      },
+    microSection.createDiv({
+      cls: "my-nt-form-micro-hint",
+      text: "Сахар указывай только добавленный (сладости, снеки, соусы). Фрукты, сухофрукты и молочку оставляй пустыми.",
     });
-    syncSugarTypePill = () => {
-      const isNatural = this.newFoodDraft.sugarType === "natural";
-      sugarTypeBtn.setText(isNatural ? "природн." : "добавл.");
-      sugarTypeBtn.toggleClass("is-natural", isNatural);
-    };
-    syncSugarTypePill();
-
-    sugarTypeBtn.onclick = () => {
-      this.newFoodDraft.sugarTypeManual = true;
-      this.newFoodDraft.sugarType =
-        this.newFoodDraft.sugarType === "natural" ? "added" : "natural";
-      syncSugarTypePill?.();
-    };
-
-    const sugarInp = sugarWrap.createEl("input", {
-      cls: "my-nt-field-input",
-      attr: {
-        type: "number",
-        inputmode: "decimal",
-        step: "0.1",
-        placeholder: "0",
-        value: this.newFoodDraft.sugarPer100,
-      },
-    });
-    sugarInp.oninput = () => {
-      this.newFoodDraft.sugarPer100 = sugarInp.value;
-    };
 
     // Футер: слева удаление, справа отмена + сохранить
     const actions = drawer.createDiv("my-nt-drawer-actions");
@@ -1930,8 +1875,6 @@ private renderAdder(): void {
             ? Math.round(potassiumMgPer100)
             : undefined,
         sugarPer100,
-        sugarType:
-          sugarPer100 !== undefined ? this.newFoodDraft.sugarType : undefined,
       });
 
       this.isCreateFoodOpen = false;
@@ -2028,7 +1971,6 @@ private renderAdder(): void {
                 sodiumMg: p.sodiumMg,
                 potassiumMg: p.potassiumMg,
                 sugarG: p.sugarG,
-                naturalSugarG: p.naturalSugarG,
               },
               this.plugin.settings.syncWithHealthGoal
                 ? this.plugin.healthGoal
@@ -2093,9 +2035,6 @@ private renderAdder(): void {
       if (e.sodiumMg && e.sodiumMg > 0) subParts.push(`Na ${e.sodiumMg}`);
       if (e.potassiumMg && e.potassiumMg > 0) subParts.push(`K ${e.potassiumMg}`);
       if (e.sugarG && e.sugarG > 0) subParts.push(`Сах ${e.sugarG}`);
-      if (e.naturalSugarG && e.naturalSugarG > 0) {
-        subParts.push(`Прир.сах ${e.naturalSugarG}`);
-      }
 
       const main = row.createDiv("my-nt-meal-main");
       main.createDiv({ cls: "my-nt-meal-name", text: e.name });

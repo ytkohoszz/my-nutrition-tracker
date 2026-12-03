@@ -25,7 +25,6 @@ export interface DailyEdemaReport {
   sodium: EdemaMetricStatus;
   potassium: EdemaMetricStatus;
   sugar: EdemaMetricStatus;
-  naturalSugarG: number;
   kToNaRatio: number | null;
 }
 
@@ -207,7 +206,6 @@ export function analyzeDailyEdemaRisk(params: {
       pct: sugarPct,
       level: sugarLevel,
     },
-    naturalSugarG: micros.naturalSugarG,
     kToNaRatio,
   };
 }

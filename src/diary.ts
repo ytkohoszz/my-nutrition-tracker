@@ -27,8 +27,6 @@ const TAIL_WATER_RE = /(?:^|·)\s*Вода:\s*([0-9]+(?:[.,][0-9]+)?)\s*мл/i;
 const TAIL_NA_RE = /(?:^|·)\s*Na:\s*([0-9]+(?:[.,][0-9]+)?)\s*мг/i;
 const TAIL_K_RE = /(?:^|·)\s*K:\s*([0-9]+(?:[.,][0-9]+)?)\s*мг/i;
 const TAIL_SUGAR_RE = /(?:^|·)\s*Сах:\s*([0-9]+(?:[.,][0-9]+)?)\s*г/i;
-const TAIL_NATURAL_SUGAR_RE =
-  /(?:^|·)\s*Прир\.?\s*сах(?:ар)?:\s*([0-9]+(?:[.,][0-9]+)?)\s*г/i;
 
 const diaryWriteQueues = new Map<string, Promise<unknown>>();
 
@@ -326,7 +324,6 @@ export function parseMealsFromDiaryContent(content: string): LoggedMealEntry[] {
       const sodiumMg = parseTailNum(TAIL_NA_RE);
       const potassiumMg = parseTailNum(TAIL_K_RE);
       const sugarG = parseTailNum(TAIL_SUGAR_RE);
-      const naturalSugarG = parseTailNum(TAIL_NATURAL_SUGAR_RE);
 
       entries.push({
         lineIndex: i,
@@ -345,9 +342,6 @@ export function parseMealsFromDiaryContent(content: string): LoggedMealEntry[] {
           ? { potassiumMg: Math.round(potassiumMg) }
           : {}),
         ...(sugarG !== undefined ? { sugarG: round1(sugarG) } : {}),
-        ...(naturalSugarG !== undefined
-          ? { naturalSugarG: round1(naturalSugarG) }
-          : {}),
       });
     }
   }
@@ -378,7 +372,6 @@ export function sumDailyMicros(entries: LoggedMealEntry[]): DailyMicroSummary {
   let sodiumMg = 0;
   let potassiumMg = 0;
   let sugarG = 0;
-  let naturalSugarG = 0;
   let trackedEntriesCount = 0;
 
   for (const e of entries) {
@@ -388,14 +381,12 @@ export function sumDailyMicros(entries: LoggedMealEntry[]): DailyMicroSummary {
     const hasMicro =
       e.sodiumMg !== undefined ||
       e.potassiumMg !== undefined ||
-      e.sugarG !== undefined ||
-      e.naturalSugarG !== undefined;
+      e.sugarG !== undefined;
     if (hasMicro) {
       trackedEntriesCount++;
       if (typeof e.sodiumMg === "number") sodiumMg += e.sodiumMg;
       if (typeof e.potassiumMg === "number") potassiumMg += e.potassiumMg;
       if (typeof e.sugarG === "number") sugarG += e.sugarG;
-      if (typeof e.naturalSugarG === "number") naturalSugarG += e.naturalSugarG;
     }
   }
 
@@ -404,7 +395,6 @@ export function sumDailyMicros(entries: LoggedMealEntry[]): DailyMicroSummary {
     sodiumMg: Math.round(sodiumMg),
     potassiumMg: Math.round(potassiumMg),
     sugarG: round1(sugarG),
-    naturalSugarG: round1(naturalSugarG),
     trackedEntriesCount,
   };
 }
@@ -422,7 +412,6 @@ export function formatMealMarkdownLine(entry: {
   sodiumMg?: number;
   potassiumMg?: number;
   sugarG?: number;
-  naturalSugarG?: number;
 }): string {
   const unit = entry.unit ?? "г";
   const parts = [
@@ -439,9 +428,6 @@ export function formatMealMarkdownLine(entry: {
   }
   if (typeof entry.sugarG === "number" && entry.sugarG > 0) {
     parts.push(`Сах: ${round1(entry.sugarG)} г`);
-  }
-  if (typeof entry.naturalSugarG === "number" && entry.naturalSugarG > 0) {
-    parts.push(`Прир.сах: ${round1(entry.naturalSugarG)} г`);
   }
   return parts.join(" · ");
 }
@@ -583,7 +569,6 @@ function buildDiaryFrontmatterUpdates(
     updates[DIARY_KEYS.sodiumMg] = null;
     updates[DIARY_KEYS.potassiumMg] = null;
     updates[DIARY_KEYS.sugarG] = null;
-    updates[DIARY_KEYS.naturalSugarG] = null;
     if (goal !== null) {
       updates[DIARY_KEYS.dietFlag] = false;
     }
@@ -596,8 +581,6 @@ function buildDiaryFrontmatterUpdates(
     updates[DIARY_KEYS.potassiumMg] =
       micros.potassiumMg > 0 ? micros.potassiumMg : null;
     updates[DIARY_KEYS.sugarG] = micros.sugarG > 0 ? micros.sugarG : null;
-    updates[DIARY_KEYS.naturalSugarG] =
-      micros.naturalSugarG > 0 ? micros.naturalSugarG : null;
 
     if (goal !== null) {
       const ev = evaluateDietCompletion(
@@ -675,7 +658,6 @@ export async function appendMealToDiary(
     sodiumMg?: number;
     potassiumMg?: number;
     sugarG?: number;
-    naturalSugarG?: number;
   },
   healthGoal: HealthGoalSnapshot | null = null
 ): Promise<void> {
@@ -898,7 +880,6 @@ function sanitizePlannedMeal(raw: unknown): PlannedMealEntry | null {
   const sodiumMg = optPos(r.sodiumMg);
   const potassiumMg = optPos(r.potassiumMg);
   const sugarG = optPos(r.sugarG);
-  const naturalSugarG = optPos(r.naturalSugarG);
   const unit: FoodUnit | undefined = r.unit === "мл" ? "мл" : r.unit === "г" ? "г" : undefined;
 
   return {
@@ -915,9 +896,6 @@ function sanitizePlannedMeal(raw: unknown): PlannedMealEntry | null {
     ...(sodiumMg !== undefined ? { sodiumMg: Math.round(sodiumMg) } : {}),
     ...(potassiumMg !== undefined ? { potassiumMg: Math.round(potassiumMg) } : {}),
     ...(sugarG !== undefined ? { sugarG: round1(sugarG) } : {}),
-    ...(naturalSugarG !== undefined
-      ? { naturalSugarG: round1(naturalSugarG) }
-      : {}),
   };
 }
 
@@ -1004,9 +982,6 @@ export async function addPlannedMeal(
       ? { potassiumMg: Math.round(meal.potassiumMg) }
       : {}),
     ...(typeof meal.sugarG === "number" ? { sugarG: round1(meal.sugarG) } : {}),
-    ...(typeof meal.naturalSugarG === "number"
-      ? { naturalSugarG: round1(meal.naturalSugarG) }
-      : {}),
   };
   const current = data.byDate[dateISO] ?? [];
   data.byDate[dateISO] = [...current, created];
