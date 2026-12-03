@@ -268,8 +268,10 @@ class NutritionTrackerSettingTab extends PluginSettingTab {
       );
 
     new Setting(containerEl)
-      .setName("Дневной лимит сахара (г)")
-      .setDesc("По умолчанию 35 г — снижает инсулиновую задержку натрия")
+      .setName("Дневной лимит добавленного сахара (г)")
+      .setDesc(
+        "По рекомендациям ВОЗ (по умолчанию 35 г). Природный сахар из фруктов, сухофруктов и молочных продуктов в лимит не входит"
+      )
       .addText((text) =>
         text
           .setPlaceholder("35")

@@ -4,6 +4,7 @@ import {
   FoodCatalogFileData,
   FoodItem,
   FoodQuality,
+  SugarType,
   cloneDefaultFoods,
   inferFoodQuality,
   makeFoodId,
@@ -57,6 +58,10 @@ function sanitizeFoodItem(raw: unknown): FoodItem | null {
   const sodiumRaw = optNum(f.sodiumMgPer100);
   const potassiumRaw = optNum(f.potassiumMgPer100);
   const sugarRaw = optNum(f.sugarPer100);
+  const sugarType: SugarType | undefined =
+    f.sugarType === "added" || f.sugarType === "natural"
+      ? f.sugarType
+      : undefined;
 
   return {
     id,
@@ -74,6 +79,7 @@ function sanitizeFoodItem(raw: unknown): FoodItem | null {
       ? { potassiumMgPer100: Math.round(potassiumRaw) }
       : {}),
     ...(sugarRaw !== undefined ? { sugarPer100: sugarRaw } : {}),
+    ...(sugarType ? { sugarType } : {}),
     useCount: Math.max(0, Math.round(num(f.useCount, 0))),
     lastUsedAt: Math.max(0, Math.round(num(f.lastUsedAt, 0))),
   };
@@ -231,6 +237,10 @@ async load(): Promise<void> {
       draft.sugarPer100 >= 0
         ? round1(draft.sugarPer100)
         : undefined;
+    const sugarType: SugarType | undefined =
+      draft.sugarType === "added" || draft.sugarType === "natural"
+        ? draft.sugarType
+        : undefined;
 
     if (existing) {
       existing.name = cleanName;
@@ -253,8 +263,14 @@ async load(): Promise<void> {
       if (potassiumMgPer100 !== undefined)
         existing.potassiumMgPer100 = potassiumMgPer100;
       else delete existing.potassiumMgPer100;
-      if (sugarPer100 !== undefined) existing.sugarPer100 = sugarPer100;
-      else delete existing.sugarPer100;
+      if (sugarPer100 !== undefined) {
+        existing.sugarPer100 = sugarPer100;
+        if (sugarType) existing.sugarType = sugarType;
+        else delete existing.sugarType;
+      } else {
+        delete existing.sugarPer100;
+        delete existing.sugarType;
+      }
       this.requestSave();
       return existing;
     }
@@ -273,6 +289,7 @@ async load(): Promise<void> {
       ...(sodiumMgPer100 !== undefined ? { sodiumMgPer100 } : {}),
       ...(potassiumMgPer100 !== undefined ? { potassiumMgPer100 } : {}),
       ...(sugarPer100 !== undefined ? { sugarPer100 } : {}),
+      ...(sugarPer100 !== undefined && sugarType ? { sugarType } : {}),
       useCount: 1,
       lastUsedAt: Date.now(),
     };

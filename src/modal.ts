@@ -1,4 +1,4 @@
-import { App, Modal, Notice, setIcon } from "obsidian";
+import { App, EventRef, Modal, Notice, setIcon } from "obsidian";
 import type MyNutritionTrackerPlugin from "./main";
 import {
   DIARY_KEYS,
@@ -11,8 +11,10 @@ import {
   LoggedFluidEntry,
   LoggedMealEntry,
   PlannedMealEntry,
+  SugarType,
   calculatePortionNutrition,
   inferFoodQuality,
+  inferSugarType,
 } from "./types";
 import {
   addPlannedMeal,
@@ -20,6 +22,7 @@ import {
   deleteFluidFromDiary,
   deleteMealFromDiary,
   evaluateDietCompletion,
+  findAllDiaryFilesForDate,
   findDiaryFileForDate,
   formatDateRu,
   getDietThresholdPercent,
@@ -61,11 +64,18 @@ export class NutritionTrackerModal extends Modal {
   private isDeletingFluid = false;
   private isMutatingPlan = false;
 
+  private currentDiaryPath: string | null = null;
+  private vaultModifyRef: EventRef | null = null;
+  private syncRefreshTimer: number | null = null;
+  private yamlMismatchKcal: number | null = null;
+  private duplicateDiaryPaths: string[] = [];
+
   private currentMicros: DailyMicroSummary = {
     waterMl: 0,
     sodiumMg: 0,
     potassiumMg: 0,
     sugarG: 0,
+    naturalSugarG: 0,
     trackedEntriesCount: 0,
   };
   private currentWaterTotals: DailyWaterSummary = {
@@ -93,6 +103,8 @@ export class NutritionTrackerModal extends Modal {
     sodiumInputMode: "mg" | "salt";
     potassiumMgPer100: string;
     sugarPer100: string;
+    sugarType: SugarType;
+    sugarTypeManual: boolean;
   } = {
     name: "",
     kcalPer100: "",
@@ -108,6 +120,8 @@ export class NutritionTrackerModal extends Modal {
     sodiumInputMode: "mg",
     potassiumMgPer100: "",
     sugarPer100: "",
+    sugarType: "added",
+    sugarTypeManual: false,
   };
 
   private headerEl!: HTMLElement;
@@ -154,6 +168,26 @@ export class NutritionTrackerModal extends Modal {
     this.adderEl = this.contentEl.createDiv("my-nt-adder-card");
     this.logEl = this.contentEl.createDiv("my-nt-log-card");
 
+    this.vaultModifyRef = this.app.vault.on("modify", (file) => {
+      if (this.closed || this.isCreateFoodOpen) return;
+      if (
+        this.currentDiaryPath &&
+        file.path !== this.currentDiaryPath &&
+        !file.path.endsWith(`/${this.dateISO}.md`)
+      ) {
+        return;
+      }
+      if (this.syncRefreshTimer !== null) {
+        window.clearTimeout(this.syncRefreshTimer);
+      }
+      this.syncRefreshTimer = window.setTimeout(() => {
+        this.syncRefreshTimer = null;
+        if (!this.closed && !this.isCreateFoodOpen) {
+          void this.refreshAll();
+        }
+      }, 250);
+    });
+
     void this.refreshAll().then(() => {
       this.focusSafeContainer();
       window.setTimeout(() => this.focusSafeContainer(), 30);
@@ -162,6 +196,14 @@ export class NutritionTrackerModal extends Modal {
 
   onClose(): void {
     this.closed = true;
+    if (this.syncRefreshTimer !== null) {
+      window.clearTimeout(this.syncRefreshTimer);
+      this.syncRefreshTimer = null;
+    }
+    if (this.vaultModifyRef) {
+      this.app.vault.offref(this.vaultModifyRef);
+      this.vaultModifyRef = null;
+    }
     this.contentEl.empty();
   }
 
@@ -193,6 +235,8 @@ export class NutritionTrackerModal extends Modal {
       sodiumInputMode: "mg",
       potassiumMgPer100: "",
       sugarPer100: "",
+      sugarType: inferSugarType({ name: initialName.trim() }),
+      sugarTypeManual: false,
     };
     this.renderAdder();
   }
@@ -224,6 +268,8 @@ export class NutritionTrackerModal extends Modal {
           : "",
       sugarPer100:
         food.sugarPer100 !== undefined ? String(food.sugarPer100) : "",
+      sugarType: food.sugarType ?? inferSugarType(food),
+      sugarTypeManual: food.sugarType !== undefined,
     };
     this.renderAdder();
   }
@@ -242,11 +288,16 @@ export class NutritionTrackerModal extends Modal {
     await this.plugin.syncFromHealthGoal();
     if (this.closed) return;
 
-    const diaryFile = findDiaryFileForDate(
+    const matchedDiaryFiles = findAllDiaryFilesForDate(
       this.app,
       this.plugin.settings,
       this.dateISO
     );
+    const diaryFile = matchedDiaryFiles[0] ?? null;
+    this.currentDiaryPath = diaryFile?.path ?? null;
+    this.duplicateDiaryPaths =
+      matchedDiaryFiles.length > 1 ? matchedDiaryFiles.map((f) => f.path) : [];
+
     let loggedEntries: LoggedMealEntry[] = [];
     let loggedFluids: LoggedFluidEntry[] = [];
     let yamlFallbackKcal: number | null = null;
@@ -274,6 +325,12 @@ export class NutritionTrackerModal extends Modal {
     if (loggedEntries.length === 0 && yamlFallbackKcal !== null) {
       totals.kcal = Math.round(yamlFallbackKcal);
     }
+    this.yamlMismatchKcal =
+      loggedEntries.length > 0 &&
+      yamlFallbackKcal !== null &&
+      Math.abs(Math.round(yamlFallbackKcal) - totals.kcal) >= 5
+        ? Math.round(yamlFallbackKcal)
+        : null;
 
     const micros = sumDailyMicros(loggedEntries);
     const legacyWaterTotals = sumDailyWater(loggedFluids);
@@ -750,6 +807,45 @@ const doSaveGoal = async () => {
       );
       wFill.style.width = `${wPct}%`;
     }
+
+    if (
+      diaryFile &&
+      (this.yamlMismatchKcal !== null || this.duplicateDiaryPaths.length > 1)
+    ) {
+      const warnRow = this.summaryEl.createDiv("my-nt-sync-warn");
+      const warnText =
+        this.duplicateDiaryPaths.length > 1
+          ? `Найдено ${this.duplicateDiaryPaths.length} заметки за ${formatDateRu(this.dateISO)}: проверь дубликаты в папке Ежедневник`
+          : `Рассинхрон с YAML: в шапке заметки ${this.yamlMismatchKcal} ккал, в списке ${totals.kcal} ккал (проверь историю файла)`;
+      warnRow.createSpan({ cls: "my-nt-sync-warn-text", text: warnText });
+
+      if (this.yamlMismatchKcal !== null) {
+        const fixBtn = warnRow.createEl("button", {
+          cls: "my-nt-btn my-nt-sync-fix-btn",
+          text: "Выровнять YAML",
+          attr: {
+            type: "button",
+            title: "Пересчитать YAML-шапку заметки по текущему списку «Съедено»",
+          },
+        });
+        fixBtn.onclick = async () => {
+          fixBtn.disabled = true;
+          await syncMacrosToDiaryFrontmatter(
+            this.app,
+            this.plugin.settings,
+            diaryFile,
+            this.dateISO,
+            loggedEntries,
+            true,
+            this.plugin.settings.syncWithHealthGoal
+              ? this.plugin.healthGoal
+              : null
+          );
+          new Notice("YAML заметки пересчитан по текущему списку.");
+          await this.refreshAll();
+        };
+      }
+    }
   }
 
 private renderAdder(): void {
@@ -1053,7 +1149,18 @@ private renderAdder(): void {
         addExtraChip("K", `${activeFood.potassiumMgPer100} мг`);
       }
       if (activeFood.sugarPer100 !== undefined) {
-        addExtraChip("Сахар", `${activeFood.sugarPer100} г`);
+        const sType = activeFood.sugarType ?? inferSugarType(activeFood);
+        const sChip = extrasRow.createSpan(
+          "my-nt-spec-chip" + (sType === "natural" ? " is-natural" : "")
+        );
+        sChip.createSpan({
+          cls: "my-nt-spec-chip-label",
+          text: sType === "natural" ? "Прир. сахар" : "Доб. сахар",
+        });
+        sChip.createSpan({
+          cls: "my-nt-spec-chip-val",
+          text: `${activeFood.sugarPer100} г`,
+        });
       }
     }
 
@@ -1184,6 +1291,7 @@ private renderAdder(): void {
             sodiumMg: calc.sodiumMg,
             potassiumMg: calc.potassiumMg,
             sugarG: calc.sugarG,
+            naturalSugarG: calc.naturalSugarG,
           },
           this.plugin.settings.syncWithHealthGoal ? this.plugin.healthGoal : null
         );
@@ -1238,6 +1346,7 @@ private renderAdder(): void {
           sodiumMg: calc.sodiumMg,
           potassiumMg: calc.potassiumMg,
           sugarG: calc.sugarG,
+          naturalSugarG: calc.naturalSugarG,
         });
         this.selectedFoodId = "";
         new Notice(
@@ -1320,7 +1429,8 @@ private renderAdder(): void {
       target: number,
       unit: string,
       level: "ok" | "warn" | "critical",
-      isMinGoal = false
+      isMinGoal = false,
+      extraSub?: string
     ) => {
       const box = metricsGrid.createDiv("my-nt-advisor-metric");
       const top = box.createDiv("my-nt-advisor-metric-top");
@@ -1342,9 +1452,11 @@ private renderAdder(): void {
       );
       fill.style.width = `${pct}%`;
 
+      const baseSub = `${isMinGoal ? "цель" : "лимит"} ${target} ${unit}`;
       box.createSpan({
         cls: "my-nt-advisor-metric-sub",
-        text: `${isMinGoal ? "цель" : "лимит"} ${target} ${unit}`,
+        text: extraSub ? `${baseSub} · ${extraSub}` : baseSub,
+        attr: { title: extraSub ? `${baseSub} (${extraSub})` : null },
       });
     };
 
@@ -1364,11 +1476,13 @@ private renderAdder(): void {
       true
     );
     renderMetric(
-      "Сахар",
+      "Доб. сахар",
       report.sugar.current,
       report.sugar.target,
       "г",
-      report.sugar.level
+      report.sugar.level,
+      false,
+      report.naturalSugarG > 0 ? `+${report.naturalSugarG} прир.` : undefined
     );
 
     if (report.avoidList.length > 0) {
@@ -1451,6 +1565,8 @@ private renderAdder(): void {
       return { lbl, capEl, inp };
     };
 
+    let syncSugarTypePill: (() => void) | null = null;
+
     // Ряд 1: Название во всю ширину
     mkField(
       drawer,
@@ -1460,6 +1576,10 @@ private renderAdder(): void {
       false,
       (v) => {
         this.newFoodDraft.name = v;
+        if (!this.newFoodDraft.sugarTypeManual) {
+          this.newFoodDraft.sugarType = inferSugarType({ name: v });
+          syncSugarTypePill?.();
+        }
       }
     );
 
@@ -1662,16 +1782,46 @@ private renderAdder(): void {
         this.newFoodDraft.potassiumMgPer100 = v;
       }
     );
-    mkField(
-      microsRow,
-      "Сахар, г",
-      "0",
-      this.newFoodDraft.sugarPer100,
-      true,
-      (v) => {
-        this.newFoodDraft.sugarPer100 = v;
-      }
-    );
+
+    // Сахар с переключателем добавл. / природн.
+    const sugarWrap = microsRow.createDiv("my-nt-labeled-field");
+    const sugarCapRow = sugarWrap.createDiv("my-nt-field-caption-row");
+    sugarCapRow.createSpan({ cls: "my-nt-field-caption", text: "Сахар, г" });
+    const sugarTypeBtn = sugarCapRow.createEl("button", {
+      cls: "my-nt-unit-switch",
+      attr: {
+        type: "button",
+        title:
+          "Переключить тип сахара: добавленный (идёт в лимит 35 г по ВОЗ) ↔ природный (фрукты, сухофрукты, молочка — не входит в лимит)",
+      },
+    });
+    syncSugarTypePill = () => {
+      const isNatural = this.newFoodDraft.sugarType === "natural";
+      sugarTypeBtn.setText(isNatural ? "природн." : "добавл.");
+      sugarTypeBtn.toggleClass("is-natural", isNatural);
+    };
+    syncSugarTypePill();
+
+    sugarTypeBtn.onclick = () => {
+      this.newFoodDraft.sugarTypeManual = true;
+      this.newFoodDraft.sugarType =
+        this.newFoodDraft.sugarType === "natural" ? "added" : "natural";
+      syncSugarTypePill?.();
+    };
+
+    const sugarInp = sugarWrap.createEl("input", {
+      cls: "my-nt-field-input",
+      attr: {
+        type: "number",
+        inputmode: "decimal",
+        step: "0.1",
+        placeholder: "0",
+        value: this.newFoodDraft.sugarPer100,
+      },
+    });
+    sugarInp.oninput = () => {
+      this.newFoodDraft.sugarPer100 = sugarInp.value;
+    };
 
     // Футер: слева удаление, справа отмена + сохранить
     const actions = drawer.createDiv("my-nt-drawer-actions");
@@ -1780,6 +1930,8 @@ private renderAdder(): void {
             ? Math.round(potassiumMgPer100)
             : undefined,
         sugarPer100,
+        sugarType:
+          sugarPer100 !== undefined ? this.newFoodDraft.sugarType : undefined,
       });
 
       this.isCreateFoodOpen = false;
@@ -1876,6 +2028,7 @@ private renderAdder(): void {
                 sodiumMg: p.sodiumMg,
                 potassiumMg: p.potassiumMg,
                 sugarG: p.sugarG,
+                naturalSugarG: p.naturalSugarG,
               },
               this.plugin.settings.syncWithHealthGoal
                 ? this.plugin.healthGoal
@@ -1940,6 +2093,9 @@ private renderAdder(): void {
       if (e.sodiumMg && e.sodiumMg > 0) subParts.push(`Na ${e.sodiumMg}`);
       if (e.potassiumMg && e.potassiumMg > 0) subParts.push(`K ${e.potassiumMg}`);
       if (e.sugarG && e.sugarG > 0) subParts.push(`Сах ${e.sugarG}`);
+      if (e.naturalSugarG && e.naturalSugarG > 0) {
+        subParts.push(`Прир.сах ${e.naturalSugarG}`);
+      }
 
       const main = row.createDiv("my-nt-meal-main");
       main.createDiv({ cls: "my-nt-meal-name", text: e.name });
@@ -1971,7 +2127,8 @@ delBtn.onclick = async () => {
             e.lineIndex,
             this.plugin.settings.syncWithHealthGoal
               ? this.plugin.healthGoal
-              : null
+              : null,
+            e.rawLine
           );
           await this.refreshAll();
         } finally {

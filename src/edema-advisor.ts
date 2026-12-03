@@ -25,6 +25,7 @@ export interface DailyEdemaReport {
   sodium: EdemaMetricStatus;
   potassium: EdemaMetricStatus;
   sugar: EdemaMetricStatus;
+  naturalSugarG: number;
   kToNaRatio: number | null;
 }
 
@@ -112,15 +113,15 @@ export function analyzeDailyEdemaRisk(params: {
     );
   }
 
-  // 2. Сахар
+  // 2. Добавленный сахар (по ВОЗ; природный из фруктов/сухофруктов не входит в лимит)
   const sugarLeft = round1(Math.max(0, sugarLimit - micros.sugarG));
   if (sugarLevel === "critical") {
     avoidList.push(
-      `Сладкое, выпечку и сладкие напитки — сахар ${micros.sugarG} / ${sugarLimit} г`
+      `Сладкое, выпечку и сладкие напитки — добавленный сахар ${micros.sugarG} / ${sugarLimit} г`
     );
   } else if (sugarLevel === "warn") {
     avoidList.push(
-      `Быстрые углеводы и десерты — по сахару осталось ${sugarLeft} г`
+      `Десерты и сладкие напитки — по добавленному сахару осталось ${sugarLeft} г`
     );
   }
 
@@ -206,6 +207,7 @@ export function analyzeDailyEdemaRisk(params: {
       pct: sugarPct,
       level: sugarLevel,
     },
+    naturalSugarG: micros.naturalSugarG,
     kToNaRatio,
   };
 }
@@ -260,17 +262,17 @@ export function evaluatePortionRisk(params: {
     }
   }
 
-  // Проверка сахара
+  // Проверка добавленного (свободного) сахара — природный сахар сюда не попадает
   if (pSugar > 0) {
     if (nextSugar > sugarLimit && pSugar >= 6) {
       level = maxLevel(level, "critical");
       reasons.push(
-        `Сахар превысит лимит: ${nextSugar} / ${sugarLimit} г (+${pSugar} г)`
+        `Добавленный сахар превысит лимит: ${nextSugar} / ${sugarLimit} г (+${pSugar} г)`
       );
     } else if (pSugar >= 20) {
       level = maxLevel(level, "critical");
       reasons.push(
-        `Резкий скачок инсулина: +${pSugar} г сахара за раз задержит воду`
+        `Резкий скачок инсулина: +${pSugar} г добавленного сахара за раз задержит воду`
       );
     } else if (
       isEvening &&
@@ -278,12 +280,12 @@ export function evaluatePortionRisk(params: {
     ) {
       level = maxLevel(level, "critical");
       reasons.push(
-        `После ${eveningHour}:00 +${pSugar} г сахара усилит задержку жидкости`
+        `После ${eveningHour}:00 +${pSugar} г добавленного сахара усилит задержку жидкости`
       );
     } else if (nextSugar >= sugarLimit * 0.85 && pSugar >= 6) {
       level = maxLevel(level, "warn");
       reasons.push(
-        `Сахар почти у лимита: ${nextSugar} / ${sugarLimit} г (+${pSugar} г)`
+        `Добавленный сахар почти у лимита: ${nextSugar} / ${sugarLimit} г (+${pSugar} г)`
       );
     }
   }

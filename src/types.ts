@@ -9,6 +9,7 @@ export const DIARY_KEYS = {
   sodiumMg: "натрий_мг",
   potassiumMg: "калий_мг",
   sugarG: "сахар_г",
+  naturalSugarG: "сахар_природный_г",
   dietFlag: "диета",
 } as const;
 
@@ -64,6 +65,7 @@ export interface DailyWaterSummary {
 }
 
 export type FoodUnit = "г" | "мл";
+export type SugarType = "added" | "natural";
 
 export interface PlannedMealEntry {
   id: string;
@@ -79,6 +81,7 @@ export interface PlannedMealEntry {
   sodiumMg?: number;
   potassiumMg?: number;
   sugarG?: number;
+  naturalSugarG?: number;
 }
 
 export interface NutritionPlanFileData {
@@ -121,8 +124,10 @@ export interface FoodItem {
   sodiumMgPer100?: number;
   /** Калий, мг на 100 г/мл */
   potassiumMgPer100?: number;
-  /** Сахар / быстрые углеводы, г на 100 г/мл */
+  /** Сахар, г на 100 г/мл */
   sugarPer100?: number;
+  /** Тип сахара: добавленный/свободный (входит в лимит ВОЗ) или природный */
+  sugarType?: SugarType;
   useCount: number;
   lastUsedAt: number;
 }
@@ -164,6 +169,22 @@ export function inferFoodQuality(item: {
   return "base";
 }
 
+const ADDED_SUGAR_NAME_RE =
+  /сахар|сироп|мёд|мед\b|варень|джем|повидл|сгущен|сгущён|глазир|шоколад|конфет|печень|вафл|пряник|торт|пирожн|пончик|круассан|булочк|кекс|маффин|брауни|донат|халв|козинак|батончик|зефир|мармелад|пастил|морожен|нутелл|кола|пепси|фанта|спрайт|газировк|энергетик|лимонад|сок\b|нектар|компот|морс|сладк|кетчуп|соус|барбекю|терияки|сникерс|милки|твикс|марс|баунти|киткат|сырок/i;
+
+const NATURAL_SUGAR_NAME_RE =
+  /кураг|чернослив|изюм|финик|инжир|сухофрукт|банан|яблок|груш|апельсин|мандарин|киви|манго|ананас|виноград|персик|абрикос|слив[аыу]|черешн|вишн|клубник|малин|черник|голубик|ежевик|смородин|арбуз|дын[яи]|гранат|хурм|ягод|фрукт|морков|свекл|свёкл|тыкв|томат|помидор|перец|огурец|капуст|овощ|молок|кефир|ряженк|простокваш|творог|айран|тан\b|йогурт|латте|капучино|кофе с молоком/i;
+
+export function inferSugarType(item: {
+  name: string;
+  quality?: FoodQuality;
+}): SugarType {
+  const n = (item.name || "").trim();
+  if (ADDED_SUGAR_NAME_RE.test(n)) return "added";
+  if (NATURAL_SUGAR_NAME_RE.test(n)) return "natural";
+  return "added";
+}
+
 export interface FoodCatalogFileData {
   version: number;
   foods: FoodItem[];
@@ -171,6 +192,7 @@ export interface FoodCatalogFileData {
 
 export interface LoggedMealEntry {
   lineIndex: number;
+  rawLine?: string;
   timeStr: string;
   name: string;
   grams: number;
@@ -182,7 +204,10 @@ export interface LoggedMealEntry {
   waterMl?: number;
   sodiumMg?: number;
   potassiumMg?: number;
+  /** Добавленный (свободный) сахар, г */
   sugarG?: number;
+  /** Природный сахар, г (не входит в лимит ВОЗ) */
+  naturalSugarG?: number;
 }
 
 export interface DailyMacrosSummary {
@@ -196,7 +221,10 @@ export interface DailyMicroSummary {
   waterMl: number;
   sodiumMg: number;
   potassiumMg: number;
+  /** Добавленный (свободный) сахар, г */
   sugarG: number;
+  /** Природный сахар, г */
+  naturalSugarG: number;
   trackedEntriesCount: number;
 }
 
@@ -206,6 +234,7 @@ export interface PortionNutrition extends DailyMacrosSummary {
   sodiumMg?: number;
   potassiumMg?: number;
   sugarG?: number;
+  naturalSugarG?: number;
 }
 
 export function calculatePortionNutrition(
@@ -229,6 +258,12 @@ export function calculatePortionNutrition(
     waterMl = Math.round((amount * pct) / 100);
   }
 
+  const rawSugarVal =
+    typeof food.sugarPer100 === "number"
+      ? r1(food.sugarPer100 * ratio)
+      : undefined;
+  const sugarType: SugarType = food.sugarType ?? inferSugarType(food);
+
   return {
     kcal: Math.round(food.kcalPer100 * ratio),
     protein: r1(food.proteinPer100 * ratio),
@@ -245,8 +280,12 @@ export function calculatePortionNutrition(
         ? Math.round(food.potassiumMgPer100 * ratio)
         : undefined,
     sugarG:
-      typeof food.sugarPer100 === "number"
-        ? r1(food.sugarPer100 * ratio)
+      rawSugarVal !== undefined && sugarType === "added"
+        ? rawSugarVal
+        : undefined,
+    naturalSugarG:
+      rawSugarVal !== undefined && sugarType === "natural"
+        ? rawSugarVal
         : undefined,
   };
 }
@@ -475,6 +514,7 @@ export const DEFAULT_FLUID_FOODS: readonly FoodItem[] = [
     sodiumMgPer100: 44,
     potassiumMgPer100: 146,
     sugarPer100: 4.7,
+    sugarType: "natural",
     useCount: 0,
     lastUsedAt: 0,
   },

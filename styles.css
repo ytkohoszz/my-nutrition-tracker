@@ -1111,6 +1111,42 @@
   color: var(--color-cyan, #46b5d1);
 }
 
+.my-nt-spec-chip.is-natural {
+  background: color-mix(in oklab, var(--color-green, #4aab80) 11%, transparent);
+  box-shadow: inset 0 0 0 0.5px color-mix(in oklab, var(--color-green, #4aab80) 38%, transparent);
+}
+
+.my-nt-spec-chip.is-natural .my-nt-spec-chip-label {
+  color: var(--color-green, #4aab80);
+}
+
+.my-nt-sync-warn {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: var(--radius-s, 8px);
+  background: color-mix(in oklab, var(--color-orange, #e5a158) 12%, var(--background-primary));
+  box-shadow: inset 0 0 0 0.5px color-mix(in oklab, var(--color-orange, #e5a158) 45%, transparent);
+}
+
+.my-nt-sync-warn-text {
+  font-size: 0.74rem;
+  font-weight: var(--font-semi-medium, 500);
+  color: var(--color-orange, #e5a158);
+  line-height: 1.3;
+  flex: 1 1 200px;
+}
+
+.my-nt-modal button.my-nt-sync-fix-btn {
+  height: 26px !important;
+  min-height: 26px !important;
+  padding: 0 9px !important;
+  font-size: 0.72rem !important;
+}
+
 .my-nt-spec-chip-icon {
   display: inline-flex;
   align-items: center;
@@ -1606,6 +1642,12 @@
   color: var(--color-orange, #e5a158) !important;
   background: color-mix(in oklab, var(--color-orange, #e5a158) 14%, transparent) !important;
   box-shadow: inset 0 0 0 0.5px color-mix(in oklab, var(--color-orange, #e5a158) 45%, transparent) !important;
+}
+
+.my-nt-modal button.my-nt-unit-switch.is-natural {
+  color: var(--color-green, #4aab80) !important;
+  background: color-mix(in oklab, var(--color-green, #4aab80) 14%, transparent) !important;
+  box-shadow: inset 0 0 0 0.5px color-mix(in oklab, var(--color-green, #4aab80) 45%, transparent) !important;
 }
 
 .my-nt-field-input {
