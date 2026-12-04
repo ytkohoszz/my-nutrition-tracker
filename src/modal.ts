@@ -2938,9 +2938,15 @@ private renderAdder(): void {
     const gramsWrap = inputsRow.createEl("label", {
       cls: "my-nt-labeled-field",
     });
-    gramsWrap.createSpan({
+    const gramsCap = gramsWrap.createSpan({
       cls: "my-nt-field-caption",
-      text: food?.isFluid ? "Объём, мл" : "Вес, г",
+      text: this.pantryDraftPieces.trim()
+        ? food?.isFluid
+          ? "1 шт, мл"
+          : "1 шт, г"
+        : food?.isFluid
+          ? "Объём, мл"
+          : "Вес, г",
     });
     const gramsInp = gramsWrap.createEl("input", {
       cls: "my-nt-field-input",
@@ -2979,6 +2985,15 @@ private renderAdder(): void {
     piecesInp.disabled = this.pantryDraftUnlimited;
     piecesInp.oninput = () => {
       this.pantryDraftPieces = piecesInp.value;
+      gramsCap.setText(
+        this.pantryDraftPieces.trim()
+          ? food?.isFluid
+            ? "1 шт, мл"
+            : "1 шт, г"
+          : food?.isFluid
+            ? "Объём, мл"
+            : "Вес, г"
+      );
     };
 
     const unlimBtn = inputsRow.createEl("button", {

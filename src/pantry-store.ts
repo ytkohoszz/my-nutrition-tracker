@@ -197,25 +197,37 @@ export class PantryStore {
     const item = this.findByFood(foodId, foodName);
     if (!item || item.unlimited) return false;
 
-    if (item.grams !== undefined && item.grams > 0) {
-      if (item.pieces !== undefined && item.pieces > 0) {
-        const gramsPerPiece = item.grams / item.pieces;
-        const nextGrams = round1(item.grams - consumedGrams);
-        const nextPieces = round1(item.pieces - consumedGrams / gramsPerPiece);
-        if (nextGrams <= 0.5 || nextPieces <= 0.05) {
-          this.removeItem(item.id);
-          return true;
-        }
-        item.grams = nextGrams;
-        item.pieces = nextPieces;
-      } else {
-        const nextGrams = round1(item.grams - consumedGrams);
-        if (nextGrams <= 0.5) {
-          this.removeItem(item.id);
-          return true;
-        }
-        item.grams = nextGrams;
+    if (
+      item.pieces !== undefined &&
+      item.pieces > 0 &&
+      item.grams !== undefined &&
+      item.grams > 0
+    ) {
+      const totalGrams = item.pieces * item.grams;
+      const nextTotal = round1(totalGrams - consumedGrams);
+      if (nextTotal <= 0.5) {
+        this.removeItem(item.id);
+        return true;
       }
+      const nextPieces = round1(nextTotal / item.grams);
+      if (item.pieces <= 1 || nextPieces < 0.95) {
+        item.grams = nextTotal;
+        delete item.pieces;
+      } else {
+        item.pieces = nextPieces;
+      }
+      item.updatedAt = Date.now();
+      this.requestSave();
+      return true;
+    }
+
+    if (item.grams !== undefined && item.grams > 0) {
+      const nextGrams = round1(item.grams - consumedGrams);
+      if (nextGrams <= 0.5) {
+        this.removeItem(item.id);
+        return true;
+      }
+      item.grams = nextGrams;
       item.updatedAt = Date.now();
       this.requestSave();
       return true;
@@ -241,6 +253,14 @@ export class PantryStore {
   /** Оценка доступного веса/объёма (null = без лимита) */
   getEffectiveGrams(item: PantryItem, food?: FoodItem): number | null {
     if (item.unlimited) return null;
+    if (
+      item.pieces !== undefined &&
+      item.pieces > 0 &&
+      item.grams !== undefined &&
+      item.grams > 0
+    ) {
+      return Math.round(item.pieces * item.grams);
+    }
     if (item.grams !== undefined && item.grams > 0) return item.grams;
     if (item.pieces !== undefined && item.pieces > 0) {
       const perPiece =
@@ -255,14 +275,21 @@ export class PantryStore {
     const unit = food?.isFluid ? "мл" : "г";
     const fmt = (n: number) =>
       Number.isInteger(n) ? String(n) : String(round1(n)).replace(".", ",");
-    const parts: string[] = [];
+    if (
+      item.pieces !== undefined &&
+      item.pieces > 0 &&
+      item.grams !== undefined &&
+      item.grams > 0
+    ) {
+      return `${fmt(item.pieces)} × ${fmt(item.grams)} ${unit}`;
+    }
     if (item.pieces !== undefined && item.pieces > 0) {
-      parts.push(`${fmt(item.pieces)} шт`);
+      return `${fmt(item.pieces)} шт`;
     }
     if (item.grams !== undefined && item.grams > 0) {
-      parts.push(`${fmt(item.grams)} ${unit}`);
+      return `${fmt(item.grams)} ${unit}`;
     }
-    return parts.join(" · ") || "—";
+    return "—";
   }
 
   requestSave(): void {
