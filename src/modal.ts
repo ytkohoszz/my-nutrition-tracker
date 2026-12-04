@@ -10,6 +10,8 @@ import {
   HEALTH_GOAL_MODE_LABELS,
   LoggedFluidEntry,
   LoggedMealEntry,
+  PANTRY_FILE_PATH,
+  PantryItem,
   PlannedMealEntry,
   calculatePortionNutrition,
   inferFoodQuality,
@@ -37,6 +39,10 @@ import {
 } from "./diary";
 import { analyzeDailyEdemaRisk, evaluatePortionRisk } from "./edema-advisor";
 import { requestAiFoodNutrition } from "./ai-nutrition";
+import {
+  AiMealOption,
+  requestAiMealRecommendation,
+} from "./ai-meal-advisor";
 
 export interface OpenNutritionOptions {
   dateISO?: string;
@@ -69,6 +75,12 @@ export class NutritionTrackerModal extends Modal {
   private yamlMismatchKcal: number | null = null;
   private duplicateDiaryPaths: string[] = [];
 
+  private currentTotals: DailyMacrosSummary = {
+    kcal: 0,
+    protein: 0,
+    fat: 0,
+    carbs: 0,
+  };
   private currentMicros: DailyMicroSummary = {
     waterMl: 0,
     sodiumMg: 0,
@@ -82,6 +94,27 @@ export class NutritionTrackerModal extends Modal {
     count: 0,
   };
   private currentEntriesCount = 0;
+
+  private isEatenOpen = false;
+  private lastLoggedEntries: LoggedMealEntry[] = [];
+  private lastPlannedEntries: PlannedMealEntry[] = [];
+  private lastLoggedFluids: LoggedFluidEntry[] = [];
+  private lastDiaryFile: ReturnType<typeof findDiaryFileForDate> = null;
+
+  private isPantryFormOpen = false;
+  private pantryEditingId: string | null = null;
+  private pantrySearchQuery = "";
+  private pantryDraftFoodId = "";
+  private pantryDraftGrams = "";
+  private pantryDraftPieces = "";
+  private pantryDraftUnlimited = false;
+  private returnNewFoodToPantry = false;
+
+  private isAiAdvising = false;
+  private isApplyingAiOption = false;
+  private aiMealOptions: AiMealOption[] | null = null;
+  private aiMealModel = "";
+  private aiMealError = "";
 
   private isCreateFoodOpen = false;
   private editingFoodId: string | null = null;
@@ -125,7 +158,9 @@ export class NutritionTrackerModal extends Modal {
   private headerEl!: HTMLElement;
   private summaryEl!: HTMLElement;
   private adderEl!: HTMLElement;
+  private rightColEl!: HTMLElement;
   private logEl!: HTMLElement;
+  private pantryEl!: HTMLElement;
 
   constructor(
     app: App,
@@ -164,10 +199,20 @@ export class NutritionTrackerModal extends Modal {
     this.headerEl = this.contentEl.createDiv("my-nt-header");
     this.summaryEl = this.contentEl.createDiv("my-nt-summary-card");
     this.adderEl = this.contentEl.createDiv("my-nt-adder-card");
-    this.logEl = this.contentEl.createDiv("my-nt-log-card");
+    this.rightColEl = this.contentEl.createDiv("my-nt-right-col");
+    this.logEl = this.rightColEl.createDiv("my-nt-log-card");
+    this.pantryEl = this.rightColEl.createDiv("my-nt-pantry-card");
 
     this.vaultModifyRef = this.app.vault.on("modify", (file) => {
       if (this.closed || this.isCreateFoodOpen) return;
+      if (file.path === PANTRY_FILE_PATH) {
+        if (!this.isPantryFormOpen) {
+          void this.plugin.pantryStore.load().then(() => {
+            if (!this.closed) this.renderPantry();
+          });
+        }
+        return;
+      }
       if (
         file.path !== this.currentDiaryPath &&
         !file.path.endsWith(`/${this.dateISO}.md`)
@@ -357,6 +402,7 @@ export class NutritionTrackerModal extends Modal {
       waterTotals.volumeMl = Math.round(yamlFallbackWaterMl);
     }
 
+    this.currentTotals = totals;
     this.currentMicros = micros;
     this.currentWaterTotals = waterTotals;
     this.currentEntriesCount = loggedEntries.length;
@@ -366,6 +412,11 @@ export class NutritionTrackerModal extends Modal {
       this.dateISO
     );
     if (this.closed) return;
+
+    this.lastLoggedEntries = loggedEntries;
+    this.lastPlannedEntries = plannedEntries;
+    this.lastLoggedFluids = loggedFluids;
+    this.lastDiaryFile = diaryFile;
 
     this.renderHeader(diaryFile);
     this.renderSummary(
@@ -382,6 +433,7 @@ export class NutritionTrackerModal extends Modal {
       loggedFluids,
       diaryFile
     );
+    this.renderPantry();
   }
 
 private renderHeader(diaryFile: ReturnType<typeof findDiaryFileForDate>): void {
@@ -877,8 +929,10 @@ private renderAdder(): void {
         this.isCreateFoodOpen = false;
         this.editingFoodId = null;
         this.confirmDeleteInDrawer = false;
+        this.returnNewFoodToPantry = false;
         this.renderAdder();
       } else {
+        this.returnNewFoodToPantry = false;
         this.openCreateFoodDrawer(this.searchQuery);
       }
     };
@@ -1091,11 +1145,17 @@ private renderAdder(): void {
         return;
       }
       const deletedName = activeFood.name;
+      const pantryEntry = this.plugin.pantryStore.findByFood(
+        activeFood.id,
+        activeFood.name
+      );
+      if (pantryEntry) this.plugin.pantryStore.removeItem(pantryEntry.id);
       this.plugin.foodStore.deleteFood(activeFood.id);
       this.confirmDeleteFoodId = null;
       this.selectedFoodId = "";
       new Notice(`Продукт «${deletedName}» удалён из базы.`);
       this.renderAdder();
+      this.renderPantry();
     };
 
     const closeSelectedBtn = selectedTools.createEl("button", {
@@ -1285,6 +1345,14 @@ private renderAdder(): void {
           this.plugin.settings.syncWithHealthGoal ? this.plugin.healthGoal : null
         );
         this.plugin.foodStore.recordFoodUsage(activeFood.id, effAmount);
+        this.plugin.pantryStore.consumeByFood(
+          activeFood.id,
+          activeFood.name,
+          effAmount,
+          activeFood
+        );
+        this.aiMealOptions = null;
+        this.aiMealError = "";
         this.selectedFoodId = "";
         const noticeTail =
           calc.waterMl > 0 && calc.kcal === 0
@@ -1522,7 +1590,11 @@ private renderAdder(): void {
     const head = drawer.createDiv("my-nt-drawer-head");
     head.createSpan({
       cls: "my-nt-drawer-title",
-      text: this.editingFoodId ? "Редактирование" : "Новый продукт",
+      text: this.editingFoodId
+        ? "Редактирование"
+        : this.returnNewFoodToPantry
+          ? "Новый продукт → Дома"
+          : "Новый продукт",
     });
     const perBadge = head.createSpan({
       cls: "my-nt-drawer-badge",
@@ -1968,13 +2040,20 @@ private renderAdder(): void {
           return;
         }
         const target = this.plugin.foodStore.findById(this.editingFoodId);
+        const pantryEntry = this.plugin.pantryStore.findByFood(
+          this.editingFoodId,
+          target?.name
+        );
+        if (pantryEntry) this.plugin.pantryStore.removeItem(pantryEntry.id);
         this.plugin.foodStore.deleteFood(this.editingFoodId);
         this.isCreateFoodOpen = false;
         this.editingFoodId = null;
         this.confirmDeleteInDrawer = false;
+        this.returnNewFoodToPantry = false;
         this.selectedFoodId = "";
         new Notice(`Продукт «${target?.name ?? ""}» удалён из базы.`);
         this.renderAdder();
+        this.renderPantry();
       };
     }
 
@@ -1987,6 +2066,7 @@ private renderAdder(): void {
       this.isCreateFoodOpen = false;
       this.editingFoodId = null;
       this.confirmDeleteInDrawer = false;
+      this.returnNewFoodToPantry = false;
       this.renderAdder();
     };
 
@@ -2067,12 +2147,24 @@ private renderAdder(): void {
         sugarPer100,
       });
 
+      this.plugin.pantryStore.syncFoodName(saved.id, saved.name);
+      const goToPantry = this.returnNewFoodToPantry;
       this.isCreateFoodOpen = false;
       this.editingFoodId = null;
       this.confirmDeleteInDrawer = false;
+      this.returnNewFoodToPantry = false;
       this.searchQuery = "";
-      this.selectFood(saved, true);
-      new Notice(`Продукт «${saved.name}» сохранён.`);
+
+      if (goToPantry) {
+        this.selectedFoodId = "";
+        this.renderAdder();
+        this.openPantryFoodQuantity(saved);
+        new Notice(`Продукт «${saved.name}» создан — укажи количество в «Дома».`);
+      } else {
+        this.selectFood(saved, true);
+        this.renderPantry();
+        new Notice(`Продукт «${saved.name}» сохранён.`);
+      }
     };
   }
 
@@ -2083,21 +2175,55 @@ private renderAdder(): void {
     _diaryFile: ReturnType<typeof findDiaryFileForDate>
   ): void {
     this.logEl.empty();
+    this.logEl.toggleClass("is-open", this.isEatenOpen);
 
-    const head = this.logEl.createDiv("my-nt-section-head");
-    head.createSpan({
+    const toggleBtn = this.logEl.createEl("button", {
+      cls: "my-nt-log-toggle",
+      attr: {
+        type: "button",
+        "aria-expanded": String(this.isEatenOpen),
+      },
+    });
+
+    const leftHead = toggleBtn.createDiv("my-nt-log-toggle-left");
+    const chevron = leftHead.createSpan("my-nt-log-chevron");
+    setIcon(chevron, "chevron-right");
+    leftHead.createSpan({
       cls: "my-nt-section-title",
       text: entries.length > 0 ? `Съедено · ${entries.length}` : "Съедено",
     });
 
+    const rightHead = toggleBtn.createDiv("my-nt-log-toggle-meta");
     if (plannedEntries.length > 0) {
       const planTotals = sumPlannedMacros(plannedEntries);
-      head.createSpan({
+      rightHead.createSpan({
         cls: "my-nt-plan-head-meta",
-        text: `План · ${plannedEntries.length} · +${planTotals.kcal} ккал`,
+        text: `План ${plannedEntries.length} (+${planTotals.kcal})`,
       });
+    }
+    if (entries.length > 0) {
+      rightHead.createSpan({
+        cls: "my-nt-log-kcal-meta",
+        text: `${this.currentTotals.kcal} ккал`,
+      });
+    }
 
-      const planList = this.logEl.createDiv("my-nt-plan-list");
+    toggleBtn.onclick = () => {
+      this.isEatenOpen = !this.isEatenOpen;
+      this.renderLoggedMeals(
+        this.lastLoggedEntries,
+        this.lastPlannedEntries,
+        this.lastLoggedFluids,
+        this.lastDiaryFile
+      );
+    };
+
+    if (!this.isEatenOpen) return;
+
+    const bodyEl = this.logEl.createDiv("my-nt-log-body");
+
+    if (plannedEntries.length > 0) {
+      const planList = bodyEl.createDiv("my-nt-plan-list");
       plannedEntries.forEach((p) => {
         const row = planList.createDiv("my-nt-plan-row");
 
@@ -2166,9 +2292,20 @@ private renderAdder(): void {
                 ? this.plugin.healthGoal
                 : null
             );
+            const matchedFood = p.foodId
+              ? this.plugin.foodStore.findById(p.foodId)
+              : undefined;
             if (p.foodId) {
               this.plugin.foodStore.recordFoodUsage(p.foodId, p.grams);
             }
+            this.plugin.pantryStore.consumeByFood(
+              p.foodId,
+              p.name,
+              p.grams,
+              matchedFood
+            );
+            this.aiMealOptions = null;
+            this.aiMealError = "";
             await removePlannedMeal(this.app, this.dateISO, p.id);
             new Notice(`Добавлено: ${p.name} (${p.grams} ${pUnit})`);
             await this.refreshAll();
@@ -2208,7 +2345,12 @@ private renderAdder(): void {
       });
     }
 
-    const listEl = this.logEl.createDiv("my-nt-meals-list");
+    if (entries.length === 0 && plannedEntries.length === 0 && fluidEntries.length === 0) {
+      bodyEl.createDiv({ cls: "my-nt-empty", text: "За сегодня записей пока нет." });
+      return;
+    }
+
+    const listEl = bodyEl.createDiv("my-nt-meals-list");
     entries.forEach((e) => {
       const row = listEl.createDiv("my-nt-meal-row");
 
@@ -2250,7 +2392,7 @@ private renderAdder(): void {
         attr: { type: "button", title: "Удалить приём пищи" },
       });
       setIcon(delBtn, "x");
-delBtn.onclick = async () => {
+      delBtn.onclick = async () => {
         if (this.isDeletingMeal) return;
         this.isDeletingMeal = true;
         delBtn.disabled = true;
@@ -2265,6 +2407,8 @@ delBtn.onclick = async () => {
               : null,
             e.rawLine
           );
+          this.aiMealOptions = null;
+          this.aiMealError = "";
           await this.refreshAll();
         } finally {
           this.isDeletingMeal = false;
@@ -2275,7 +2419,7 @@ delBtn.onclick = async () => {
     if (fluidEntries.length === 0) return;
 
     const waterTotals = sumDailyWater(fluidEntries);
-    const waterLog = this.logEl.createDiv("my-nt-water-log");
+    const waterLog = bodyEl.createDiv("my-nt-water-log");
     const waterHead = waterLog.createDiv("my-nt-water-log-head");
     waterHead.createSpan({
       cls: "my-nt-section-title",
@@ -2326,5 +2470,594 @@ delBtn.onclick = async () => {
         }
       };
     });
+  }
+
+  private openPantryAddSearch(): void {
+    this.isPantryFormOpen = true;
+    this.pantryEditingId = null;
+    this.pantrySearchQuery = "";
+    this.pantryDraftFoodId = "";
+    this.pantryDraftGrams = "";
+    this.pantryDraftPieces = "";
+    this.pantryDraftUnlimited = false;
+    this.renderPantry();
+  }
+
+  private openPantryFoodQuantity(food: FoodItem, existing?: PantryItem): void {
+    const found =
+      existing ?? this.plugin.pantryStore.findByFood(food.id, food.name);
+    this.isPantryFormOpen = true;
+    this.pantryEditingId = found?.id ?? null;
+    this.pantryDraftFoodId = food.id;
+    this.pantrySearchQuery = "";
+    if (found) {
+      this.pantryDraftUnlimited = Boolean(found.unlimited);
+      this.pantryDraftGrams =
+        found.grams !== undefined ? String(found.grams) : "";
+      this.pantryDraftPieces =
+        found.pieces !== undefined ? String(found.pieces) : "";
+    } else {
+      this.pantryDraftUnlimited = false;
+      this.pantryDraftGrams = String(food.defaultGrams || 100);
+      this.pantryDraftPieces = "";
+    }
+    this.renderPantry();
+  }
+
+  private closePantryForm(): void {
+    this.isPantryFormOpen = false;
+    this.pantryEditingId = null;
+    this.pantrySearchQuery = "";
+    this.pantryDraftFoodId = "";
+    this.pantryDraftGrams = "";
+    this.pantryDraftPieces = "";
+    this.pantryDraftUnlimited = false;
+    this.renderPantry();
+  }
+
+  private async runAiMealAdvisor(): Promise<void> {
+    if (this.isAiAdvising) return;
+    const activeGoalSnap = this.plugin.settings.syncWithHealthGoal
+      ? this.plugin.healthGoal
+      : null;
+    const rawGoal =
+      activeGoalSnap?.targetCalories ?? this.plugin.settings.dailyCalorieGoal;
+    const calorieGoal =
+      typeof rawGoal === "number" && rawGoal > 0 ? Math.round(rawGoal) : null;
+
+    this.isAiAdvising = true;
+    this.aiMealError = "";
+    this.renderPantry();
+
+    const res = await requestAiMealRecommendation(this.app, {
+      totals: this.currentTotals,
+      micros: this.currentMicros,
+      waterMl: this.currentWaterTotals.waterMl,
+      calorieGoal,
+      waterGoalMl: this.getActiveWaterGoalMl(),
+      healthGoal: activeGoalSnap,
+      settings: this.plugin.settings,
+      foodStore: this.plugin.foodStore,
+      pantryStore: this.plugin.pantryStore,
+      nowHour: new Date().getHours(),
+      isToday: this.dateISO === todayLocalISO(),
+    });
+
+    if (this.closed) return;
+    this.isAiAdvising = false;
+    if (!res.ok) {
+      this.aiMealError = res.error;
+      this.aiMealOptions = null;
+    } else {
+      this.aiMealOptions = res.options;
+      this.aiMealModel = res.model;
+      this.aiMealError = "";
+    }
+    this.renderPantry();
+  }
+
+  private async applyAiMealOption(opt: AiMealOption): Promise<void> {
+    if (this.isApplyingAiOption) return;
+    this.isApplyingAiOption = true;
+    this.renderPantry();
+
+    const healthGoal = this.plugin.settings.syncWithHealthGoal
+      ? this.plugin.healthGoal
+      : null;
+
+    try {
+      for (const it of opt.items) {
+        await appendMealToDiary(
+          this.app,
+          this.plugin.settings,
+          this.dateISO,
+          {
+            name: it.food.name,
+            grams: it.grams,
+            unit: it.unit,
+            kcal: it.kcal,
+            protein: it.protein,
+            fat: it.fat,
+            carbs: it.carbs,
+            waterMl: it.waterMl > 0 ? it.waterMl : undefined,
+            sodiumMg: it.sodiumMg,
+            potassiumMg: it.potassiumMg,
+            sugarG: it.sugarG,
+          },
+          healthGoal
+        );
+        this.plugin.foodStore.recordFoodUsage(it.food.id, it.grams);
+        this.plugin.pantryStore.consumeByFood(
+          it.food.id,
+          it.food.name,
+          it.grams,
+          it.food
+        );
+      }
+      this.aiMealOptions = null;
+      this.aiMealError = "";
+      new Notice(`Добавлено: ${opt.items.length} поз. (+${opt.kcal} ккал)`);
+      await this.refreshAll();
+    } catch (err: unknown) {
+      new Notice(
+        "Ошибка записи варианта: " +
+          (err instanceof Error ? err.message : String(err))
+      );
+    } finally {
+      this.isApplyingAiOption = false;
+      if (!this.closed) this.renderPantry();
+    }
+  }
+
+  private renderPantry(): void {
+    this.pantryEl.empty();
+
+    const items = this.plugin.pantryStore.getSortedItems();
+
+    const head = this.pantryEl.createDiv("my-nt-pantry-head");
+    head.createSpan({
+      cls: "my-nt-section-title",
+      text: items.length > 0 ? `Дома · ${items.length}` : "Дома",
+    });
+
+    const actions = head.createDiv("my-nt-pantry-actions");
+
+    const aiBtn = actions.createEl("button", {
+      cls: "my-nt-ai-advise-btn",
+      attr: {
+        type: "button",
+        title:
+          items.length > 0
+            ? "Подобрать приём пищи из продуктов дома под остаток цели и лимиты"
+            : "Сначала добавь продукты в наличие",
+      },
+    });
+    aiBtn.disabled = this.isAiAdvising || items.length === 0;
+    const aiIcon = aiBtn.createSpan("my-nt-btn-icon");
+    setIcon(aiIcon, this.isAiAdvising ? "loader" : "sparkles");
+    aiBtn.createSpan({ text: this.isAiAdvising ? "Думаю…" : "Что съесть" });
+    aiBtn.onclick = () => void this.runAiMealAdvisor();
+
+    const addBtn = actions.createEl("button", {
+      cls:
+        "my-nt-icon-btn my-nt-pantry-add-btn" +
+        (this.isPantryFormOpen ? " is-active" : ""),
+      attr: {
+        type: "button",
+        title: this.isPantryFormOpen ? "Закрыть" : "Добавить в наличие",
+      },
+    });
+    setIcon(addBtn, this.isPantryFormOpen ? "x" : "plus");
+    addBtn.onclick = () => {
+      if (this.isPantryFormOpen) this.closePantryForm();
+      else this.openPantryAddSearch();
+    };
+
+    // Блок ошибки или рекомендаций ИИ
+    if (this.aiMealError) {
+      const errBox = this.pantryEl.createDiv("my-nt-ai-rec-err");
+      errBox.createSpan({ text: this.aiMealError });
+      const closeErr = errBox.createEl("button", {
+        cls: "my-nt-meal-del",
+        attr: { type: "button", title: "Скрыть" },
+      });
+      setIcon(closeErr, "x");
+      closeErr.onclick = () => {
+        this.aiMealError = "";
+        this.renderPantry();
+      };
+    } else if (this.aiMealOptions && this.aiMealOptions.length > 0) {
+      const recWrap = this.pantryEl.createDiv("my-nt-ai-recs");
+      const recHead = recWrap.createDiv("my-nt-ai-recs-head");
+      const recTitle = recHead.createSpan({
+        cls: "my-nt-ai-recs-title",
+        text: "Варианты под остаток",
+        attr: this.aiMealModel ? { title: `Модель: ${this.aiMealModel}` } : {},
+      });
+      void recTitle;
+
+      const recTools = recHead.createDiv("my-nt-ai-recs-tools");
+      const refreshBtn = recTools.createEl("button", {
+        cls: "my-nt-meal-del",
+        attr: { type: "button", title: "Другие варианты" },
+      });
+      refreshBtn.disabled = this.isAiAdvising || this.isApplyingAiOption;
+      setIcon(refreshBtn, "refresh-cw");
+      refreshBtn.onclick = () => void this.runAiMealAdvisor();
+
+      const closeRec = recTools.createEl("button", {
+        cls: "my-nt-meal-del",
+        attr: { type: "button", title: "Скрыть" },
+      });
+      setIcon(closeRec, "x");
+      closeRec.onclick = () => {
+        this.aiMealOptions = null;
+        this.renderPantry();
+      };
+
+      for (const opt of this.aiMealOptions) {
+        const card = recWrap.createDiv("my-nt-ai-rec-card");
+
+        const topRow = card.createDiv("my-nt-ai-rec-top");
+        const itemsCol = topRow.createDiv("my-nt-ai-rec-items");
+        for (const it of opt.items) {
+          const line = itemsCol.createDiv("my-nt-ai-rec-item");
+          line.createSpan({ cls: "my-nt-ai-rec-name", text: it.food.name });
+          line.createSpan({
+            cls: "my-nt-ai-rec-qty",
+            text: `${it.grams} ${it.unit}`,
+          });
+        }
+
+        const applyBtn = topRow.createEl("button", {
+          cls: "mod-cta my-nt-btn my-nt-ai-rec-apply",
+          text: "Добавить",
+          attr: { type: "button", title: "Записать в дневник и списать из наличия" },
+        });
+        applyBtn.disabled = this.isApplyingAiOption;
+        applyBtn.onclick = () => void this.applyAiMealOption(opt);
+
+        const statsParts = [
+          `+${opt.kcal} ккал`,
+          `Б ${opt.protein}`,
+          `Ж ${opt.fat}`,
+          `У ${opt.carbs}`,
+        ];
+        if (opt.potassiumMg > 0) statsParts.push(`K +${opt.potassiumMg}`);
+        if (opt.sodiumMg > 0) statsParts.push(`Na +${opt.sodiumMg}`);
+        if (opt.sugarG > 0) statsParts.push(`Сах +${opt.sugarG}`);
+        if (opt.waterMl > 0) statsParts.push(`+${opt.waterMl} мл`);
+
+        card.createDiv({
+          cls: "my-nt-ai-rec-stats",
+          text: statsParts.join(" · "),
+        });
+
+        if (opt.note) {
+          card.createDiv({ cls: "my-nt-ai-rec-note", text: opt.note });
+        }
+      }
+    }
+
+    // Форма добавления / редактирования позиции инвентаря
+    if (this.isPantryFormOpen) {
+      this.renderPantryForm();
+    }
+
+    // Список наличия
+    if (items.length === 0) {
+      if (!this.isPantryFormOpen) {
+        this.pantryEl.createDiv({
+          cls: "my-nt-empty",
+          text: "Добавь продукты дома кнопкой +",
+        });
+      }
+      return;
+    }
+
+    const listEl = this.pantryEl.createDiv("my-nt-pantry-list");
+    for (const item of items) {
+      const food =
+        (item.foodId ? this.plugin.foodStore.findById(item.foodId) : undefined) ??
+        this.plugin.foodStore
+          .getAllFoods()
+          .find(
+            (f) => f.name.trim().toLowerCase() === item.foodName.trim().toLowerCase()
+          );
+
+      const row = listEl.createDiv("my-nt-pantry-row");
+
+      const tooltip = food
+        ? `На 100 ${food.isFluid ? "мл" : "г"}: ${food.kcalPer100} ккал · Б ${food.proteinPer100} · Ж ${food.fatPer100} · У ${food.carbsPer100}` +
+          (food.sodiumMgPer100 !== undefined ? ` · Na ${food.sodiumMgPer100}` : "") +
+          (food.potassiumMgPer100 !== undefined ? ` · K ${food.potassiumMgPer100}` : "")
+        : item.foodName;
+
+      const nameBtn = row.createEl("button", {
+        cls: "my-nt-pantry-name-btn",
+        text: food?.name ?? item.foodName,
+        attr: {
+          type: "button",
+          title: food ? `${tooltip}\nНажми, чтобы записать порцию` : tooltip,
+        },
+      });
+      nameBtn.onclick = () => {
+        if (!food) {
+          new Notice("Продукт не найден в базе.");
+          return;
+        }
+        this.isCreateFoodOpen = false;
+        this.editingFoodId = null;
+        this.returnNewFoodToPantry = false;
+        this.selectedFoodId = food.id;
+        this.confirmDeleteFoodId = null;
+        const effGrams = this.plugin.pantryStore.getEffectiveGrams(item, food);
+        const defG = food.defaultGrams || 100;
+        this.gramsInputVal =
+          effGrams !== null && effGrams > 0 && effGrams < defG ? effGrams : defG;
+        this.renderAdder();
+        this.adderEl.scrollIntoView({ behavior: "smooth", block: "nearest" });
+      };
+
+      const right = row.createDiv("my-nt-pantry-right");
+
+      const qtyBtn = right.createEl("button", {
+        cls: "my-nt-pantry-qty-btn" + (item.unlimited ? " is-unlimited" : ""),
+        text: this.plugin.pantryStore.formatAmount(item, food),
+        attr: { type: "button", title: "Изменить количество" },
+      });
+      qtyBtn.onclick = () => {
+        if (food) {
+          this.openPantryFoodQuantity(food, item);
+        } else {
+          this.isPantryFormOpen = true;
+          this.pantryEditingId = item.id;
+          this.pantryDraftFoodId = item.foodId;
+          this.pantryDraftUnlimited = Boolean(item.unlimited);
+          this.pantryDraftGrams =
+            item.grams !== undefined ? String(item.grams) : "";
+          this.pantryDraftPieces =
+            item.pieces !== undefined ? String(item.pieces) : "";
+          this.renderPantry();
+        }
+      };
+
+      const delBtn = right.createEl("button", {
+        cls: "my-nt-meal-del",
+        attr: { type: "button", title: "Убрать из наличия" },
+      });
+      setIcon(delBtn, "x");
+      delBtn.onclick = () => {
+        this.plugin.pantryStore.removeItem(item.id);
+        if (this.pantryEditingId === item.id) {
+          this.closePantryForm();
+        } else {
+          this.renderPantry();
+        }
+      };
+    }
+  }
+
+  private renderPantryForm(): void {
+    const box = this.pantryEl.createDiv("my-nt-pantry-form");
+
+    if (!this.pantryDraftFoodId) {
+      const searchInp = box.createEl("input", {
+        cls: "my-nt-field-input my-nt-pantry-search",
+        attr: {
+          type: "search",
+          placeholder: "Найти продукт в базе…",
+          value: this.pantrySearchQuery,
+        },
+      });
+
+      const listHost = box.createDiv("my-nt-pantry-suggest");
+
+      const renderMatches = () => {
+        listHost.empty();
+        const q = this.pantrySearchQuery.trim();
+        const matches = this.plugin.foodStore.getSortedFoods(q).slice(0, 6);
+
+        for (const f of matches) {
+          const inPantry = this.plugin.pantryStore.findByFood(f.id, f.name);
+          const btn = listHost.createEl("button", {
+            cls: "my-nt-pantry-pick-btn",
+            attr: { type: "button" },
+          });
+          btn.createSpan({ cls: "my-nt-pantry-pick-name", text: f.name });
+          btn.createSpan({
+            cls: "my-nt-pantry-pick-meta",
+            text: inPantry
+              ? this.plugin.pantryStore.formatAmount(inPantry, f)
+              : `${f.kcalPer100} ккал`,
+          });
+          btn.onclick = () => this.openPantryFoodQuantity(f, inPantry);
+        }
+
+        const createBtn = listHost.createEl("button", {
+          cls: "my-nt-pantry-create-btn",
+          text: q ? `＋ Создать «${q}» в базе` : "＋ Создать новый продукт",
+          attr: { type: "button" },
+        });
+        createBtn.onclick = () => {
+          this.returnNewFoodToPantry = true;
+          this.isPantryFormOpen = false;
+          this.renderPantry();
+          this.openCreateFoodDrawer(q);
+          this.adderEl.scrollIntoView({ behavior: "smooth", block: "nearest" });
+        };
+      };
+
+      searchInp.oninput = () => {
+        this.pantrySearchQuery = searchInp.value;
+        renderMatches();
+      };
+      searchInp.onkeydown = (e: KeyboardEvent) => {
+        if (e.key === "Enter") {
+          const first = this.plugin.foodStore.getSortedFoods(
+            this.pantrySearchQuery
+          )[0];
+          if (first) {
+            e.preventDefault();
+            this.openPantryFoodQuantity(
+              first,
+              this.plugin.pantryStore.findByFood(first.id, first.name)
+            );
+          }
+        }
+      };
+
+      renderMatches();
+      window.setTimeout(() => searchInp.focus(), 10);
+      return;
+    }
+
+    const food = this.plugin.foodStore.findById(this.pantryDraftFoodId);
+    const existingItem = this.pantryEditingId
+      ? this.plugin.pantryStore.findById(this.pantryEditingId)
+      : undefined;
+    const foodName = food?.name ?? existingItem?.foodName ?? "";
+    const unitLabel = food?.isFluid ? "мл" : "г";
+
+    const top = box.createDiv("my-nt-pantry-qty-head");
+    if (!this.pantryEditingId) {
+      const backBtn = top.createEl("button", {
+        cls: "my-nt-meal-del",
+        attr: { type: "button", title: "Выбрать другой продукт" },
+      });
+      setIcon(backBtn, "arrow-left");
+      backBtn.onclick = () => {
+        this.pantryDraftFoodId = "";
+        this.renderPantry();
+      };
+    }
+    top.createSpan({ cls: "my-nt-pantry-qty-title", text: foodName });
+
+    const inputsRow = box.createDiv("my-nt-pantry-qty-row");
+
+    const gramsWrap = inputsRow.createEl("label", {
+      cls: "my-nt-labeled-field",
+    });
+    gramsWrap.createSpan({
+      cls: "my-nt-field-caption",
+      text: food?.isFluid ? "Объём, мл" : "Вес, г",
+    });
+    const gramsInp = gramsWrap.createEl("input", {
+      cls: "my-nt-field-input",
+      attr: {
+        type: "number",
+        inputmode: "decimal",
+        min: "0",
+        step: "1",
+        placeholder: String(food?.defaultGrams || 100),
+        value: this.pantryDraftGrams,
+      },
+    });
+    gramsInp.disabled = this.pantryDraftUnlimited;
+    gramsInp.oninput = () => {
+      this.pantryDraftGrams = gramsInp.value;
+    };
+
+    const piecesWrap = inputsRow.createEl("label", {
+      cls: "my-nt-labeled-field",
+    });
+    piecesWrap.createSpan({
+      cls: "my-nt-field-caption",
+      text: "Штук",
+    });
+    const piecesInp = piecesWrap.createEl("input", {
+      cls: "my-nt-field-input",
+      attr: {
+        type: "number",
+        inputmode: "decimal",
+        min: "0",
+        step: "0.5",
+        placeholder: "необяз.",
+        value: this.pantryDraftPieces,
+      },
+    });
+    piecesInp.disabled = this.pantryDraftUnlimited;
+    piecesInp.oninput = () => {
+      this.pantryDraftPieces = piecesInp.value;
+    };
+
+    const unlimBtn = inputsRow.createEl("button", {
+      cls:
+        "my-nt-pantry-unlim-btn" +
+        (this.pantryDraftUnlimited ? " is-active" : ""),
+      text: "∞",
+      attr: {
+        type: "button",
+        title: "Всегда в наличии (вода, чай, кофе — не списывается)",
+      },
+    });
+    unlimBtn.onclick = () => {
+      this.pantryDraftUnlimited = !this.pantryDraftUnlimited;
+      unlimBtn.toggleClass("is-active", this.pantryDraftUnlimited);
+      gramsInp.disabled = this.pantryDraftUnlimited;
+      piecesInp.disabled = this.pantryDraftUnlimited;
+    };
+
+    const doSavePantry = () => {
+      const parseNum = (s: string): number | undefined => {
+        const clean = s.trim().replace(",", ".");
+        if (!clean) return undefined;
+        const n = Number(clean);
+        return Number.isFinite(n) && n > 0 ? n : undefined;
+      };
+      const grams = this.pantryDraftUnlimited
+        ? undefined
+        : parseNum(this.pantryDraftGrams);
+      const pieces = this.pantryDraftUnlimited
+        ? undefined
+        : parseNum(this.pantryDraftPieces);
+
+      if (!this.pantryDraftUnlimited && grams === undefined && pieces === undefined) {
+        new Notice(`Укажи ${unitLabel}, штуки или нажми ∞.`);
+        gramsInp.focus();
+        return;
+      }
+
+      this.plugin.pantryStore.upsertItem({
+        id: this.pantryEditingId ?? undefined,
+        foodId: this.pantryDraftFoodId,
+        foodName,
+        unlimited: this.pantryDraftUnlimited,
+        grams,
+        pieces,
+      });
+      this.closePantryForm();
+    };
+
+    const onEnter = (e: KeyboardEvent) => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        doSavePantry();
+      }
+    };
+    gramsInp.onkeydown = onEnter;
+    piecesInp.onkeydown = onEnter;
+
+    const foot = box.createDiv("my-nt-pantry-qty-foot");
+    const cancelBtn = foot.createEl("button", {
+      cls: "my-nt-btn my-nt-btn-ghost",
+      text: "Отмена",
+      attr: { type: "button" },
+    });
+    cancelBtn.onclick = () => this.closePantryForm();
+
+    const saveBtn = foot.createEl("button", {
+      cls: "mod-cta my-nt-btn",
+      text: "Сохранить",
+      attr: { type: "button" },
+    });
+    saveBtn.onclick = () => doSavePantry();
+
+    if (!this.pantryDraftUnlimited) {
+      window.setTimeout(() => {
+        gramsInp.focus();
+        gramsInp.select();
+      }, 10);
+    }
   }
 }

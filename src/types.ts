@@ -18,6 +18,7 @@ export const MANUAL_HABITS_PREFIX = "dh_today_manual_habits_v1:";
 export const HEALTH_GOAL_FILE_PATH = "_system/health-goal.json";
 export const NUTRITION_PLAN_FILE_PATH = "_system/nutrition-plan.json";
 export const OPENROUTER_CONFIG_FILE_PATH = "_system/openrouter.json";
+export const PANTRY_FILE_PATH = "_system/pantry.json";
 
 export type HealthGoalMode = "cut" | "maintain" | "bulk";
 
@@ -91,6 +92,33 @@ export interface NutritionPlanFileData {
 export function makePlanId(): string {
   return (
     "pl_" +
+    Date.now().toString(36) +
+    "_" +
+    Math.random().toString(36).slice(2, 7)
+  );
+}
+
+export interface PantryItem {
+  id: string;
+  foodId: string;
+  foodName: string;
+  /** Неограниченный запас (вода, чай, кофе, цикорий) — не списывается */
+  unlimited?: boolean;
+  /** Остаток в граммах или миллилитрах */
+  grams?: number;
+  /** Остаток в штуках / порциях */
+  pieces?: number;
+  updatedAt: number;
+}
+
+export interface PantryFileData {
+  version: number;
+  items: PantryItem[];
+}
+
+export function makePantryId(): string {
+  return (
+    "pt_" +
     Date.now().toString(36) +
     "_" +
     Math.random().toString(36).slice(2, 7)
