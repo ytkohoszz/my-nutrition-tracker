@@ -1543,43 +1543,28 @@ private renderAdder(): void {
       "Добавленный сахар (сладости, снеки, соусы) — природный из фруктов и молочки не учитывается"
     );
 
-    if (report.avoidList.length > 0) {
-      const avoidBlock = card.createDiv("my-nt-advisor-section");
-      avoidBlock.createDiv({
-        cls: "my-nt-advisor-section-title is-avoid",
-        text: "Лучше избегать сегодня",
-      });
-      const list = avoidBlock.createDiv("my-nt-advisor-list");
-      for (const item of report.avoidList) {
-        const row = list.createDiv("my-nt-advisor-row is-avoid");
-        const dot = row.createSpan("my-nt-advisor-row-icon");
-        setIcon(dot, "ban");
-        row.createSpan({ text: item });
-      }
-    }
+    if (report.signals.length > 0) {
+      const list = card.createDiv("my-nt-advisor-signals");
+      for (const sig of report.signals) {
+        const row = list.createDiv(`my-nt-advisor-sig is-${sig.kind}`);
+        const iconEl = row.createSpan("my-nt-advisor-sig-icon");
+        setIcon(iconEl, sig.icon);
 
-    if (report.tips.length > 0) {
-      const tipsBlock = card.createDiv("my-nt-advisor-section");
-      if (report.avoidList.length > 0) {
-        tipsBlock.createDiv({
-          cls: "my-nt-advisor-section-title",
-          text: "Как выровнять баланс",
-        });
-      }
-      const list = tipsBlock.createDiv("my-nt-advisor-list");
-      for (const tip of report.tips) {
-        const row = list.createDiv("my-nt-advisor-row");
-        const dot = row.createSpan("my-nt-advisor-row-icon");
-        setIcon(dot, "droplet");
-        row.createSpan({ text: tip });
-      }
-    }
+        const main = row.createDiv("my-nt-advisor-sig-main");
+        main.createSpan({ cls: "my-nt-advisor-sig-title", text: sig.title });
+        if (sig.detail) {
+          main.createSpan({ cls: "my-nt-advisor-sig-detail", text: sig.detail });
+        }
 
-    if (report.avoidList.length === 0 && report.tips.length === 0) {
+        if (sig.badge) {
+          row.createSpan({ cls: "my-nt-advisor-sig-badge", text: sig.badge });
+        }
+      }
+    } else {
       const cutoff = this.plugin.settings.eveningCutoffHour ?? 19;
       card.createDiv({
         cls: "my-nt-advisor-calm",
-        text: `Ограничений нет. Поддерживай равномерный питьевой режим до ${cutoff}:00 и добавляй напитки через поиск выше.`,
+        text: `Ограничений нет · вода равномерно до ${cutoff}:00`,
       });
     }
   }

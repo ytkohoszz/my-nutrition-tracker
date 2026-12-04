@@ -15,11 +15,18 @@ export interface EdemaMetricStatus {
   level: RiskLevel;
 }
 
+export interface EdemaSignalItem {
+  kind: "avoid" | "action";
+  icon: "ban" | "moon" | "plus" | "droplet" | "info";
+  title: string;
+  detail?: string;
+  badge?: string;
+}
+
 export interface DailyEdemaReport {
   level: RiskLevel;
   headline: string;
-  avoidList: string[];
-  tips: string[];
+  signals: EdemaSignalItem[];
   hasMicroData: boolean;
   isEvening: boolean;
   sodium: EdemaMetricStatus;
@@ -97,46 +104,72 @@ export function analyzeDailyEdemaRisk(params: {
   }
 
   let overall: RiskLevel = maxLevel(maxLevel(naLevel, sugarLevel), kLevel);
-  const avoidList: string[] = [];
-  const tips: string[] = [];
+  const avoidSignals: EdemaSignalItem[] = [];
+  const actionSignals: EdemaSignalItem[] = [];
 
   // 1. Натрий
   const naLeft = Math.max(0, naLimit - micros.sodiumMg);
+  const naOver = Math.max(0, micros.sodiumMg - naLimit);
   if (naLevel === "critical") {
-    avoidList.push(
-      `Солёное, соусы, сыры и полуфабрикаты — натрий уже ${micros.sodiumMg} / ${naLimit} мг`
-    );
+    avoidSignals.push({
+      kind: "avoid",
+      icon: "ban",
+      title: "Без соли и соусов",
+      detail: "сыры, полуфабрикаты",
+      badge: naOver > 0 ? `+${naOver} мг` : "лимит",
+    });
   } else if (naLevel === "warn") {
-    avoidList.push(
-      `Блюда с солью и соусами — до лимита натрия осталось ${naLeft} мг`
-    );
+    avoidSignals.push({
+      kind: "avoid",
+      icon: "ban",
+      title: "Осторожнее с солью",
+      detail: "соусы, сыры",
+      badge: `ост. ${naLeft} мг`,
+    });
   }
 
-  // 2. Добавленный сахар (по ВОЗ; природный из фруктов/сухофруктов не входит в лимит)
+  // 2. Добавленный сахар (природный из фруктов/сухофруктов не входит в лимит)
   const sugarLeft = round1(Math.max(0, sugarLimit - micros.sugarG));
+  const sugarOver = round1(Math.max(0, micros.sugarG - sugarLimit));
   if (sugarLevel === "critical") {
-    avoidList.push(
-      `Сладкое, выпечку и сладкие напитки — добавленный сахар ${micros.sugarG} / ${sugarLimit} г`
-    );
+    avoidSignals.push({
+      kind: "avoid",
+      icon: "ban",
+      title: "Без добавленного сахара",
+      detail: "сладости, выпечка, напитки",
+      badge: sugarOver > 0 ? `+${sugarOver} г` : "лимит",
+    });
   } else if (sugarLevel === "warn") {
-    avoidList.push(
-      `Десерты и сладкие напитки — по добавленному сахару осталось ${sugarLeft} г`
-    );
+    avoidSignals.push({
+      kind: "avoid",
+      icon: "ban",
+      title: "Сладкое у лимита",
+      detail: "десерты, сладкие напитки",
+      badge: `ост. ${sugarLeft} г`,
+    });
   }
 
   // 3. Вечернее окно
-  if (isEvening && avoidList.length < 3) {
-    avoidList.push(
-      `После ${eveningHour}:00 не добавляй солёное и сладкое — за ночь это сильнее задерживает воду`
-    );
+  if (isEvening && avoidSignals.length < 3) {
+    avoidSignals.push({
+      kind: "avoid",
+      icon: "moon",
+      title: "Вечернее окно",
+      detail: "без солёного и сладкого",
+      badge: `после ${eveningHour}:00`,
+    });
   }
 
   // 4. Компенсация калием
   if (hasMicroData && kToNaRatio !== null && kToNaRatio < 1.5) {
     const kLeft = Math.max(0, kGoal - micros.potassiumMg);
-    tips.push(
-      `Добавь калий (овощи, зелень, банан, творог): сейчас K/Na = ${kToNaRatio} (цель ≥ 1.5, до нормы ${kLeft} мг)`
-    );
+    actionSignals.push({
+      kind: "action",
+      icon: "plus",
+      title: "Добавить калий",
+      detail: "овощи, зелень, банан, творог",
+      badge: kLeft > 0 ? `+${kLeft} мг` : `K/Na ${kToNaRatio}`,
+    });
   }
 
   // 5. Темп потребления воды (для текущего дня)
@@ -146,37 +179,54 @@ export function analyzeDailyEdemaRisk(params: {
 
     if (nowHour >= 14 && nowHour < eveningHour && waterPct < 45) {
       overall = maxLevel(overall, "warn");
-      tips.push(
-        `Отставание по воде (${waterMl} / ${waterGoalMl} мл) — добирай равномерно до ${eveningHour}:00, дефицит усиливает задержку жидкости`
-      );
+      actionSignals.push({
+        kind: "action",
+        icon: "droplet",
+        title: "Добрать воду",
+        detail: `равномерно до ${eveningHour}:00`,
+        badge: `−${waterLeft} мл`,
+      });
     } else if (isEvening && waterPct < 70) {
       overall = maxLevel(overall, "warn");
-      tips.push(
-        `По воде недобор (${waterLeft} мл) — пей небольшими глотками, но не залпом прямо перед сном`
-      );
+      actionSignals.push({
+        kind: "action",
+        icon: "droplet",
+        title: "Вода малыми глотками",
+        detail: "не залпом перед сном",
+        badge: `−${waterLeft} мл`,
+      });
     } else if (naLevel !== "ok" && waterLeft >= 400 && nowHour < 21) {
-      tips.push(
-        `Допей ещё ~${Math.min(waterLeft, 600)} мл чистой воды, чтобы мягко вывести лишний натрий`
-      );
+      actionSignals.push({
+        kind: "action",
+        icon: "droplet",
+        title: "Вывести лишний натрий",
+        detail: "чистая вода днём",
+        badge: `+${Math.min(waterLeft, 600)} мл`,
+      });
     }
   }
 
   // 6. Если за день есть записи, но у продуктов ещё не заполнены микронутриенты
-  if (!hasMicroData && totalEntriesCount > 0 && tips.length === 0) {
-    tips.push(
-      "У сегодняшних продуктов не указаны Na, K и сахар — заполни их в карточке продукта для точного контроля отёчности"
-    );
+  if (!hasMicroData && totalEntriesCount > 0 && actionSignals.length === 0) {
+    actionSignals.push({
+      kind: "action",
+      icon: "info",
+      title: "Нет данных Na / K",
+      detail: "заполни в карточке продукта",
+    });
   }
+
+  const signals = [...avoidSignals, ...actionSignals];
 
   let headline: string;
   if (overall === "critical") {
     headline = "Высокий риск утренней отёчности";
   } else if (overall === "warn") {
     headline = isEvening
-      ? "Вечерний режим — держи соль и сахар на минимуме"
+      ? "Вечерний режим — минимум соли и сахара"
       : "Баланс близок к границе";
   } else if (!hasMicroData && totalEntriesCount === 0) {
-    headline = "День чистый — водный баланс под контролем";
+    headline = "День чистый — баланс под контролем";
   } else {
     headline = "Водный баланс в норме";
   }
@@ -184,8 +234,7 @@ export function analyzeDailyEdemaRisk(params: {
   return {
     level: overall,
     headline,
-    avoidList,
-    tips,
+    signals,
     hasMicroData,
     isEvening,
     sodium: {

@@ -716,53 +716,80 @@
   text-overflow: ellipsis;
 }
 
-.my-nt-advisor-section {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding-top: 9px;
-  border-top: 1px solid var(--trans-faint-20, var(--background-modifier-border));
-}
-
-.my-nt-advisor-section-title {
-  font-size: 0.72rem;
-  font-weight: var(--font-semibold, 600);
-  color: var(--icon-color, var(--text-muted));
-}
-
-.my-nt-advisor-section-title.is-avoid {
-  color: var(--color-red, #d85b57);
-}
-
-.my-nt-advisor-list {
+.my-nt-advisor-signals {
   display: flex;
   flex-direction: column;
   gap: 5px;
+  padding-top: 8px;
+  border-top: 1px solid var(--trans-faint-20, var(--background-modifier-border));
 }
 
-.my-nt-advisor-row {
-  display: flex;
-  align-items: flex-start;
-  gap: 7px;
-  font-size: 0.77rem;
-  line-height: 1.35;
-  color: var(--text-normal);
+.my-nt-advisor-sig {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 9px;
+  border-radius: var(--radius-s, 8px);
+  background: var(--trans-faint-05, var(--background-secondary));
+  box-shadow: inset 2.5px 0 0 var(--sig-accent, var(--color-cyan, #46b5d1));
 }
 
-.my-nt-advisor-row-icon {
+.my-nt-advisor-sig.is-avoid {
+  --sig-accent: var(--color-red, #d85b57);
+}
+
+.my-nt-advisor-sig.is-action {
+  --sig-accent: var(--color-cyan, #46b5d1);
+}
+
+.my-nt-advisor-sig-icon {
   display: inline-flex;
   align-items: center;
-  margin-top: 1px;
-  color: var(--color-cyan, #46b5d1);
+  color: var(--sig-accent, var(--icon-color, var(--text-muted)));
 }
 
-.my-nt-advisor-row.is-avoid .my-nt-advisor-row-icon {
-  color: var(--color-red, #d85b57);
+.my-nt-advisor-sig-icon svg.svg-icon {
+  width: 14px !important;
+  height: 14px !important;
+  min-width: 14px !important;
+  min-height: 14px !important;
+}
+
+.my-nt-advisor-sig-main {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 1px 6px;
+  min-width: 0;
+  line-height: 1.28;
+}
+
+.my-nt-advisor-sig-title {
+  font-size: 0.77rem;
+  font-weight: var(--font-semibold, 600);
+  color: var(--color-base-100, var(--text-normal));
+}
+
+.my-nt-advisor-sig-detail {
+  font-size: 0.72rem;
+  color: var(--icon-color, var(--text-muted));
+}
+
+.my-nt-advisor-sig-badge {
+  padding: 2px 7px;
+  border-radius: var(--pill-radius, var(--radius-l, 18px));
+  font-size: 0.7rem;
+  font-weight: var(--font-semibold, 600);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  color: var(--sig-accent, var(--text-muted));
+  background: color-mix(in oklab, var(--sig-accent, var(--text-muted)) 13%, transparent);
 }
 
 .my-nt-advisor-calm {
-  font-size: 0.76rem;
-  line-height: 1.4;
+  font-size: 0.75rem;
+  line-height: 1.35;
   color: var(--icon-color, var(--text-muted));
   padding-top: 6px;
   border-top: 1px solid var(--trans-faint-20, var(--background-modifier-border));
