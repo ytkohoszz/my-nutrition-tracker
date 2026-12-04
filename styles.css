@@ -829,8 +829,6 @@
   padding-top: 10px;
   border-top: 1px solid var(--trans-faint-20, var(--background-modifier-border));
   flex-shrink: 0;
-  max-height: 36%;
-  overflow-y: auto;
 }
 
 .my-nt-water-log-head {
@@ -1755,8 +1753,6 @@
   flex-direction: column;
   gap: 6px;
   flex-shrink: 0;
-  max-height: 34%;
-  overflow-y: auto;
 }
 
 .my-nt-plan-row {
@@ -1807,6 +1803,7 @@
 .my-nt-meals-list {
   display: flex;
   flex-direction: column;
+  flex-shrink: 0;
 }
 
 .my-nt-meal-row {

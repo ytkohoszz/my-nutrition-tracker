@@ -48,6 +48,8 @@ export interface OpenNutritionOptions {
   dateISO?: string;
 }
 
+const AI_MEAL_CACHE_KEY = "my_nt_ai_meal_cache_v1";
+
 function round1(n: number): number {
   return Math.round(n * 10) / 10;
 }
@@ -192,6 +194,7 @@ export class NutritionTrackerModal extends Modal {
 
   onOpen(): void {
     this.closed = false;
+    this.restoreAiMealCache();
     this.modalEl.addClass("my-nt-modal-container");
     this.contentEl.addClass("my-nt-modal");
     this.contentEl.setAttribute("tabindex", "-1");
@@ -1351,8 +1354,7 @@ private renderAdder(): void {
           effAmount,
           activeFood
         );
-        this.aiMealOptions = null;
-        this.aiMealError = "";
+        this.clearAiMealOptions();
         this.selectedFoodId = "";
         const noticeTail =
           calc.waterMl > 0 && calc.kcal === 0
@@ -2304,8 +2306,7 @@ private renderAdder(): void {
               p.grams,
               matchedFood
             );
-            this.aiMealOptions = null;
-            this.aiMealError = "";
+            this.clearAiMealOptions();
             await removePlannedMeal(this.app, this.dateISO, p.id);
             new Notice(`Добавлено: ${p.name} (${p.grams} ${pUnit})`);
             await this.refreshAll();
@@ -2407,8 +2408,7 @@ private renderAdder(): void {
               : null,
             e.rawLine
           );
-          this.aiMealOptions = null;
-          this.aiMealError = "";
+          this.clearAiMealOptions();
           await this.refreshAll();
         } finally {
           this.isDeletingMeal = false;
@@ -2515,6 +2515,56 @@ private renderAdder(): void {
     this.renderPantry();
   }
 
+  private restoreAiMealCache(): void {
+    try {
+      const raw = window.localStorage?.getItem(AI_MEAL_CACHE_KEY);
+      if (!raw) return;
+      const parsed = JSON.parse(raw) as {
+        dateISO?: string;
+        model?: string;
+        options?: AiMealOption[];
+      };
+      if (
+        !parsed ||
+        parsed.dateISO !== this.dateISO ||
+        !Array.isArray(parsed.options) ||
+        parsed.options.length === 0
+      ) {
+        return;
+      }
+      this.aiMealOptions = parsed.options;
+      this.aiMealModel = typeof parsed.model === "string" ? parsed.model : "";
+    } catch {
+      // игнорируем
+    }
+  }
+
+  private saveAiMealCache(): void {
+    try {
+      if (!this.aiMealOptions || this.aiMealOptions.length === 0) {
+        window.localStorage?.removeItem(AI_MEAL_CACHE_KEY);
+        return;
+      }
+      window.localStorage?.setItem(
+        AI_MEAL_CACHE_KEY,
+        JSON.stringify({
+          dateISO: this.dateISO,
+          model: this.aiMealModel,
+          options: this.aiMealOptions,
+        })
+      );
+    } catch {
+      // игнорируем
+    }
+  }
+
+  private clearAiMealOptions(): void {
+    this.aiMealOptions = null;
+    this.aiMealModel = "";
+    this.aiMealError = "";
+    this.saveAiMealCache();
+  }
+
   private async runAiMealAdvisor(): Promise<void> {
     if (this.isAiAdvising) return;
     const activeGoalSnap = this.plugin.settings.syncWithHealthGoal
@@ -2543,15 +2593,18 @@ private renderAdder(): void {
       isToday: this.dateISO === todayLocalISO(),
     });
 
+    if (res.ok) {
+      this.aiMealOptions = res.options;
+      this.aiMealModel = res.model;
+      this.aiMealError = "";
+      this.saveAiMealCache();
+    }
+
     if (this.closed) return;
     this.isAiAdvising = false;
     if (!res.ok) {
       this.aiMealError = res.error;
       this.aiMealOptions = null;
-    } else {
-      this.aiMealOptions = res.options;
-      this.aiMealModel = res.model;
-      this.aiMealError = "";
     }
     this.renderPantry();
   }
@@ -2579,8 +2632,7 @@ private renderAdder(): void {
           sugarG: it.sugarG,
         });
       }
-      this.aiMealOptions = null;
-      this.aiMealError = "";
+      this.clearAiMealOptions();
       new Notice(`В плане: ${opt.items.length} поз. (+${opt.kcal} ккал)`);
       await this.refreshAll();
     } catch (err: unknown) {
@@ -2677,7 +2729,7 @@ private renderAdder(): void {
       });
       setIcon(closeRec, "x");
       closeRec.onclick = () => {
-        this.aiMealOptions = null;
+        this.clearAiMealOptions();
         this.renderPantry();
       };
 
