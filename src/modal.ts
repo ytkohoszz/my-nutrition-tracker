@@ -2557,54 +2557,40 @@ private renderAdder(): void {
   }
 
   private async applyAiMealOption(opt: AiMealOption): Promise<void> {
-    if (this.isApplyingAiOption) return;
+    if (this.isApplyingAiOption || this.isMutatingPlan) return;
     this.isApplyingAiOption = true;
+    this.isMutatingPlan = true;
     this.renderPantry();
-
-    const healthGoal = this.plugin.settings.syncWithHealthGoal
-      ? this.plugin.healthGoal
-      : null;
 
     try {
       for (const it of opt.items) {
-        await appendMealToDiary(
-          this.app,
-          this.plugin.settings,
-          this.dateISO,
-          {
-            name: it.food.name,
-            grams: it.grams,
-            unit: it.unit,
-            kcal: it.kcal,
-            protein: it.protein,
-            fat: it.fat,
-            carbs: it.carbs,
-            waterMl: it.waterMl > 0 ? it.waterMl : undefined,
-            sodiumMg: it.sodiumMg,
-            potassiumMg: it.potassiumMg,
-            sugarG: it.sugarG,
-          },
-          healthGoal
-        );
-        this.plugin.foodStore.recordFoodUsage(it.food.id, it.grams);
-        this.plugin.pantryStore.consumeByFood(
-          it.food.id,
-          it.food.name,
-          it.grams,
-          it.food
-        );
+        await addPlannedMeal(this.app, this.dateISO, {
+          foodId: it.food.id,
+          name: it.food.name,
+          grams: it.grams,
+          unit: it.unit,
+          kcal: it.kcal,
+          protein: it.protein,
+          fat: it.fat,
+          carbs: it.carbs,
+          waterMl: it.waterMl > 0 ? it.waterMl : undefined,
+          sodiumMg: it.sodiumMg,
+          potassiumMg: it.potassiumMg,
+          sugarG: it.sugarG,
+        });
       }
       this.aiMealOptions = null;
       this.aiMealError = "";
-      new Notice(`Добавлено: ${opt.items.length} поз. (+${opt.kcal} ккал)`);
+      new Notice(`В плане: ${opt.items.length} поз. (+${opt.kcal} ккал)`);
       await this.refreshAll();
     } catch (err: unknown) {
       new Notice(
-        "Ошибка записи варианта: " +
+        "Ошибка сохранения плана: " +
           (err instanceof Error ? err.message : String(err))
       );
     } finally {
       this.isApplyingAiOption = false;
+      this.isMutatingPlan = false;
       if (!this.closed) this.renderPantry();
     }
   }
@@ -2711,8 +2697,11 @@ private renderAdder(): void {
 
         const applyBtn = topRow.createEl("button", {
           cls: "mod-cta my-nt-btn my-nt-ai-rec-apply",
-          text: "Добавить",
-          attr: { type: "button", title: "Записать в дневник и списать из наличия" },
+          text: "В план",
+          attr: {
+            type: "button",
+            title: "Добавить в план на день (отметишь съеденным в «Съедено»)",
+          },
         });
         applyBtn.disabled = this.isApplyingAiOption;
         applyBtn.onclick = () => void this.applyAiMealOption(opt);
