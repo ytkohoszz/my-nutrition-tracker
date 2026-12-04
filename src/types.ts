@@ -17,6 +17,7 @@ export const WATER_SECTION_HEADING = "## Вода";
 export const MANUAL_HABITS_PREFIX = "dh_today_manual_habits_v1:";
 export const HEALTH_GOAL_FILE_PATH = "_system/health-goal.json";
 export const NUTRITION_PLAN_FILE_PATH = "_system/nutrition-plan.json";
+export const OPENROUTER_CONFIG_FILE_PATH = "_system/openrouter.json";
 
 export type HealthGoalMode = "cut" | "maintain" | "bulk";
 

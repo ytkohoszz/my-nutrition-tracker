@@ -36,6 +36,7 @@ import {
   todayLocalISO,
 } from "./diary";
 import { analyzeDailyEdemaRisk, evaluatePortionRisk } from "./edema-advisor";
+import { requestAiFoodNutrition } from "./ai-nutrition";
 
 export interface OpenNutritionOptions {
   dateISO?: string;
@@ -85,6 +86,10 @@ export class NutritionTrackerModal extends Modal {
   private isCreateFoodOpen = false;
   private editingFoodId: string | null = null;
   private confirmDeleteInDrawer = false;
+  private isAiFilling = false;
+  private aiFillError = "";
+  private isDefaultGramsTouched = false;
+  private isFluidTouched = false;
   private newFoodDraft: {
     name: string;
     kcalPer100: string;
@@ -212,6 +217,10 @@ export class NutritionTrackerModal extends Modal {
     this.isCreateFoodOpen = true;
     this.editingFoodId = null;
     this.confirmDeleteInDrawer = false;
+    this.isAiFilling = false;
+    this.aiFillError = "";
+    this.isDefaultGramsTouched = false;
+    this.isFluidTouched = false;
     this.newFoodDraft = {
       name: initialName.trim(),
       kcalPer100: "",
@@ -235,6 +244,10 @@ export class NutritionTrackerModal extends Modal {
     this.isCreateFoodOpen = true;
     this.editingFoodId = food.id;
     this.confirmDeleteInDrawer = false;
+    this.isAiFilling = false;
+    this.aiFillError = "";
+    this.isDefaultGramsTouched = true;
+    this.isFluidTouched = true;
     this.newFoodDraft = {
       name: food.name,
       kcalPer100: String(food.kcalPer100),
@@ -1540,17 +1553,180 @@ private renderAdder(): void {
       return { lbl, capEl, inp };
     };
 
-    // Ряд 1: Название во всю ширину
-    mkField(
-      drawer,
+    // Ряд 1: Название + ручная кнопка ИИ
+    const nameRow = drawer.createDiv("my-nt-name-ai-row");
+    const nameField = mkField(
+      nameRow,
       "Название *",
       "Напр. Творог 5% или Зелёный чай",
       this.newFoodDraft.name,
       false,
       (v) => {
         this.newFoodDraft.name = v;
+        if (this.aiFillError) this.aiFillError = "";
       }
     );
+    nameField.lbl.addClass("my-nt-name-field");
+
+    const hasAnyValue = Boolean(
+      this.newFoodDraft.kcalPer100.trim() ||
+        this.newFoodDraft.proteinPer100.trim() ||
+        this.newFoodDraft.fatPer100.trim() ||
+        this.newFoodDraft.carbsPer100.trim() ||
+        this.newFoodDraft.sodiumInput.trim() ||
+        this.newFoodDraft.potassiumMgPer100.trim() ||
+        this.newFoodDraft.sugarPer100.trim()
+    );
+    const aiFillBtn = nameRow.createEl("button", {
+      cls: "my-nt-ai-fill-btn",
+      attr: {
+        type: "button",
+        title: this.editingFoodId
+          ? "Заполнить пустые поля с помощью ИИ (уже введённые не изменятся)"
+          : "Оценить КБЖУ, электролиты и добавленный сахар по названию",
+      },
+    });
+    aiFillBtn.disabled = this.isAiFilling;
+    const aiIcon = aiFillBtn.createSpan("my-nt-btn-icon");
+    setIcon(aiIcon, this.isAiFilling ? "loader" : "sparkles");
+    aiFillBtn.createSpan({
+      text: this.isAiFilling
+        ? "Думаю…"
+        : this.editingFoodId || hasAnyValue
+          ? "Дополнить"
+          : "Заполнить",
+    });
+
+    aiFillBtn.onclick = async () => {
+      if (this.isAiFilling) return;
+      const name = this.newFoodDraft.name.trim();
+      if (!name) {
+        new Notice("Сначала введи название продукта.");
+        nameField.inp.focus();
+        return;
+      }
+
+      const needKcal = !this.newFoodDraft.kcalPer100.trim();
+      const needP = !this.newFoodDraft.proteinPer100.trim();
+      const needF = !this.newFoodDraft.fatPer100.trim();
+      const needC = !this.newFoodDraft.carbsPer100.trim();
+      const needPortion =
+        !this.newFoodDraft.defaultGrams.trim() ||
+        (!this.editingFoodId && !this.isDefaultGramsTouched);
+      const needQuality = this.newFoodDraft.quality === null;
+      const needFluid = !this.editingFoodId && !this.isFluidTouched;
+      const needNa = !this.newFoodDraft.sodiumInput.trim();
+      const needK = !this.newFoodDraft.potassiumMgPer100.trim();
+      const needSugar = !this.newFoodDraft.sugarPer100.trim();
+
+      if (
+        !needKcal &&
+        !needP &&
+        !needF &&
+        !needC &&
+        !needPortion &&
+        !needQuality &&
+        !needFluid &&
+        !needNa &&
+        !needK &&
+        !needSugar
+      ) {
+        new Notice(
+          "Все поля уже заполнены — очисти нужные, чтобы ИИ пересчитал их."
+        );
+        return;
+      }
+
+      const reqEditId = this.editingFoodId;
+      this.isAiFilling = true;
+      this.aiFillError = "";
+      this.renderAdder();
+
+      const res = await requestAiFoodNutrition(this.app, {
+        name,
+        kcalPer100: this.newFoodDraft.kcalPer100,
+        proteinPer100: this.newFoodDraft.proteinPer100,
+        fatPer100: this.newFoodDraft.fatPer100,
+        carbsPer100: this.newFoodDraft.carbsPer100,
+        isFluid: this.newFoodDraft.isFluid,
+      });
+
+      if (this.closed || !this.isCreateFoodOpen || this.editingFoodId !== reqEditId) {
+        this.isAiFilling = false;
+        return;
+      }
+
+      this.isAiFilling = false;
+      if (!res.ok) {
+        this.aiFillError = res.error;
+        this.renderAdder();
+        return;
+      }
+
+      const est = res.data;
+      let filled = 0;
+
+      if (needKcal) {
+        this.newFoodDraft.kcalPer100 = String(est.kcalPer100);
+        filled++;
+      }
+      if (needP) {
+        this.newFoodDraft.proteinPer100 = String(est.proteinPer100);
+        filled++;
+      }
+      if (needF) {
+        this.newFoodDraft.fatPer100 = String(est.fatPer100);
+        filled++;
+      }
+      if (needC) {
+        this.newFoodDraft.carbsPer100 = String(est.carbsPer100);
+        filled++;
+      }
+      if (needPortion) {
+        this.newFoodDraft.defaultGrams = String(est.defaultGrams);
+        filled++;
+      }
+      if (needQuality) {
+        this.newFoodDraft.quality = est.quality;
+        filled++;
+      }
+      if (needFluid) {
+        this.newFoodDraft.isFluid = est.isFluid;
+        if (est.isFluid) {
+          this.newFoodDraft.waterPercent = String(est.waterPercent);
+        }
+        filled++;
+      }
+      if (needNa) {
+        this.newFoodDraft.sodiumInput =
+          this.newFoodDraft.sodiumInputMode === "salt"
+            ? String(Math.round((est.sodiumMgPer100 / 400) * 100) / 100)
+            : String(est.sodiumMgPer100);
+        filled++;
+      }
+      if (needK) {
+        this.newFoodDraft.potassiumMgPer100 = String(est.potassiumMgPer100);
+        filled++;
+      }
+      if (needSugar) {
+        this.newFoodDraft.sugarPer100 = String(est.sugarPer100);
+        filled++;
+      }
+
+      this.renderAdder();
+      new Notice(
+        filled > 0
+          ? `ИИ заполнил поля (${res.model}) — проверь и сохрани.`
+          : "Новых полей для заполнения нет."
+      );
+    };
+
+    if (this.aiFillError) {
+      drawer.createDiv({
+        cls: "my-nt-ai-error",
+        text: this.aiFillError,
+      });
+    }
 
     // Ряд 2: КБЖУ в 4 равные колонки
     const macrosRow = drawer.createDiv("my-nt-form-macros");
@@ -1606,6 +1782,7 @@ private renderAdder(): void {
       true,
       (v) => {
         this.newFoodDraft.defaultGrams = v;
+        this.isDefaultGramsTouched = true;
       }
     );
     portionField.lbl.addClass("my-nt-field-portion");
@@ -1676,6 +1853,7 @@ private renderAdder(): void {
     fluidToggleBtn.onclick = () => {
       const next = !this.newFoodDraft.isFluid;
       this.newFoodDraft.isFluid = next;
+      this.isFluidTouched = true;
       if (next && !this.newFoodDraft.waterPercent.trim()) {
         this.newFoodDraft.waterPercent = "100";
         waterPctInp.value = "100";
@@ -1764,7 +1942,7 @@ private renderAdder(): void {
 
     microSection.createDiv({
       cls: "my-nt-form-micro-hint",
-      text: "Сахар указывай только добавленный (сладости, снеки, соусы). Фрукты, сухофрукты и молочку оставляй пустыми.",
+      text: "Сахар — только добавленный (сладости, снеки, соусы). Для фруктов, сухофруктов и обычной молочки — 0.",
     });
 
     // Футер: слева удаление, справа отмена + сохранить
@@ -1816,6 +1994,7 @@ private renderAdder(): void {
       cls: "mod-cta my-nt-btn my-nt-drawer-save-btn",
       attr: { type: "button" },
     });
+    saveFoodBtn.disabled = this.isAiFilling;
     const saveIcon = saveFoodBtn.createSpan("my-nt-btn-icon");
     setIcon(saveIcon, "check");
     saveFoodBtn.createSpan({ text: "Сохранить" });
