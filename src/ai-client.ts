@@ -291,7 +291,15 @@ export async function callAiChat<T>(
         .trim();
 
       if (!rawContent) {
-        providerErr = "Пустой ответ";
+        const msgObj = firstChoice?.message as Record<string, unknown> | undefined;
+        const finish =
+          typeof firstChoice?.finish_reason === "string"
+            ? firstChoice.finish_reason
+            : "нет";
+        const hasReasoning = Boolean(
+          msgObj?.reasoning || msgObj?.reasoning_content
+        );
+        providerErr = `Пустой ответ (finish: ${finish}${hasReasoning ? ", ушло в reasoning" : ""})`;
         continue;
       }
 
