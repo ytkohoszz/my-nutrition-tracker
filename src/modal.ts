@@ -47,12 +47,17 @@ import {
 } from "./ai-meal-advisor";
 import {
   ConsumptionReport,
+  DEFAULT_LOW_STOCK_DAYS,
+  ProductConsumptionStat,
   computeConsumptionReport,
   getPantryStockStatus,
 } from "./consumption-stats";
 
+export type NutritionModalTab = "diary" | "shopping";
+
 export interface OpenNutritionOptions {
   dateISO?: string;
+  tab?: NutritionModalTab;
 }
 
 const AI_MEAL_CACHE_KEY = "my_nt_ai_meal_cache_v1";
@@ -119,7 +124,14 @@ export class NutritionTrackerModal extends Modal {
   private pantryDraftUnlimited = false;
   private returnNewFoodToPantry = false;
 
+  private activeTab: NutritionModalTab = "diary";
   private consumptionReport: ConsumptionReport | null = null;
+  private isLoadingConsumption = false;
+  private consumptionFilter: "regular" | "all" = "regular";
+  private consumptionSort: "stock" | "weekly" = "stock";
+  private editingPurchaseFoodId: string | null = null;
+  private purchasePackDraft = "";
+  private purchasePriceDraft = "";
 
   private isAiAdvising = false;
   private aiMealLoadingType: AiMealType | null = null;
@@ -151,6 +163,8 @@ export class NutritionTrackerModal extends Modal {
     sodiumInputMode: "mg" | "salt";
     potassiumMgPer100: string;
     sugarPer100: string;
+    packGrams: string;
+    priceRub: string;
   } = {
     name: "",
     kcalPer100: "",
@@ -166,6 +180,8 @@ export class NutritionTrackerModal extends Modal {
     sodiumInputMode: "mg",
     potassiumMgPer100: "",
     sugarPer100: "",
+    packGrams: "",
+    priceRub: "",
   };
 
   private headerEl!: HTMLElement;
@@ -174,6 +190,7 @@ export class NutritionTrackerModal extends Modal {
   private rightColEl!: HTMLElement;
   private logEl!: HTMLElement;
   private pantryEl!: HTMLElement;
+  private shoppingEl!: HTMLElement;
 
   constructor(
     app: App,
@@ -186,6 +203,7 @@ export class NutritionTrackerModal extends Modal {
       options.dateISO && /^\d{4}-\d{2}-\d{2}$/.test(options.dateISO)
         ? options.dateISO
         : todayLocalISO();
+    this.activeTab = options.tab === "shopping" ? "shopping" : "diary";
     (this as unknown as { shouldRestoreSelection?: boolean }).shouldRestoreSelection =
       false;
   }
@@ -216,13 +234,18 @@ export class NutritionTrackerModal extends Modal {
     this.rightColEl = this.contentEl.createDiv("my-nt-right-col");
     this.logEl = this.rightColEl.createDiv("my-nt-log-card");
     this.pantryEl = this.rightColEl.createDiv("my-nt-pantry-card");
+    this.shoppingEl = this.contentEl.createDiv("my-nt-shopping-view");
+    this.applyActiveTabClass();
 
     this.vaultModifyRef = this.app.vault.on("modify", (file) => {
       if (this.closed || this.isCreateFoodOpen) return;
       if (file.path === PANTRY_FILE_PATH) {
         if (!this.isPantryFormOpen) {
           void this.plugin.pantryStore.load().then(() => {
-            if (!this.closed) this.renderPantry();
+            if (!this.closed) {
+              this.renderPantry();
+              if (this.activeTab === "shopping") this.renderShoppingTab();
+            }
           });
         }
         return;
@@ -296,6 +319,8 @@ export class NutritionTrackerModal extends Modal {
       sodiumInputMode: "mg",
       potassiumMgPer100: "",
       sugarPer100: "",
+      packGrams: "",
+      priceRub: "",
     };
     this.renderAdder();
   }
@@ -331,11 +356,33 @@ export class NutritionTrackerModal extends Modal {
           : "",
       sugarPer100:
         food.sugarPer100 !== undefined ? String(food.sugarPer100) : "",
+      packGrams: food.packGrams !== undefined ? String(food.packGrams) : "",
+      priceRub: food.priceRub !== undefined ? String(food.priceRub) : "",
     };
     this.renderAdder();
   }
 
+  private applyActiveTabClass(): void {
+    this.contentEl.toggleClass("is-tab-shopping", this.activeTab === "shopping");
+  }
+
+  private setActiveTab(tab: NutritionModalTab): void {
+    if (this.activeTab === tab) return;
+    this.activeTab = tab;
+    this.applyActiveTabClass();
+    this.renderHeader(this.lastDiaryFile);
+    if (tab === "shopping") {
+      this.renderShoppingTab();
+      if (!this.consumptionReport && !this.isLoadingConsumption) {
+        void this.refreshConsumptionStats();
+      }
+    }
+  }
+
   private async refreshConsumptionStats(): Promise<void> {
+    this.isLoadingConsumption = true;
+    if (this.activeTab === "shopping") this.renderShoppingTab();
+
     const activeGoalSnap = this.plugin.settings.syncWithHealthGoal
       ? this.plugin.healthGoal
       : null;
@@ -344,15 +391,22 @@ export class NutritionTrackerModal extends Modal {
     const calorieGoal =
       typeof rawGoal === "number" && rawGoal > 0 ? Math.round(rawGoal) : null;
 
-    const report = await computeConsumptionReport({
-      app: this.app,
-      settings: this.plugin.settings,
-      foodStore: this.plugin.foodStore,
-      calorieGoal,
-    });
-    if (this.closed) return;
-    this.consumptionReport = report;
-    this.renderPantry();
+    try {
+      const report = await computeConsumptionReport({
+        app: this.app,
+        settings: this.plugin.settings,
+        foodStore: this.plugin.foodStore,
+        calorieGoal,
+      });
+      if (this.closed) return;
+      this.consumptionReport = report;
+    } finally {
+      this.isLoadingConsumption = false;
+      if (!this.closed) {
+        this.renderPantry();
+        if (this.activeTab === "shopping") this.renderShoppingTab();
+      }
+    }
   }
 
   private getActiveWaterGoalMl(): number | null {
@@ -469,6 +523,9 @@ export class NutritionTrackerModal extends Modal {
       diaryFile
     );
     this.renderPantry();
+    if (this.activeTab === "shopping") {
+      this.renderShoppingTab();
+    }
   }
 
 private renderHeader(diaryFile: ReturnType<typeof findDiaryFileForDate>): void {
@@ -485,8 +542,23 @@ private renderHeader(diaryFile: ReturnType<typeof findDiaryFileForDate>): void {
       text: formatDateRu(this.dateISO),
     });
 
+    const rightControls = topRow.createDiv("my-nt-header-controls");
+    const tabSeg = rightControls.createDiv("my-nt-tab-seg");
+    const tabs: Array<{ id: NutritionModalTab; label: string }> = [
+      { id: "diary", label: "Дневник" },
+      { id: "shopping", label: "Закупки" },
+    ];
+    for (const t of tabs) {
+      const btn = tabSeg.createEl("button", {
+        cls: "my-nt-tab-btn" + (this.activeTab === t.id ? " is-active" : ""),
+        text: t.label,
+        attr: { type: "button" },
+      });
+      btn.onclick = () => this.setActiveTab(t.id);
+    }
+
     if (diaryFile) {
-      const openBtn = topRow.createEl("button", {
+      const openBtn = rightControls.createEl("button", {
         cls: "my-nt-icon-btn my-nt-diary-btn",
         attr: {
           type: "button",
@@ -2055,6 +2127,29 @@ private renderAdder(): void {
       text: "Сахар — только добавленный (сладости, снеки, соусы). Для фруктов, сухофруктов и обычной молочки — 0.",
     });
 
+    // Ряд 5: Закупка (упаковка и цена — необязательно)
+    const purchaseRow = drawer.createDiv("my-nt-form-purchase");
+    mkField(
+      purchaseRow,
+      `Упаковка, ${unitLabel}`,
+      isFluid ? "1000" : "180",
+      this.newFoodDraft.packGrams,
+      true,
+      (v) => {
+        this.newFoodDraft.packGrams = v;
+      }
+    );
+    mkField(
+      purchaseRow,
+      "Цена, ₽",
+      "необяз.",
+      this.newFoodDraft.priceRub,
+      true,
+      (v) => {
+        this.newFoodDraft.priceRub = v;
+      }
+    );
+
     // Футер: слева удаление, справа отмена + сохранить
     const actions = drawer.createDiv("my-nt-drawer-actions");
     const leftActions = actions.createDiv("my-nt-drawer-actions-left");
@@ -2159,6 +2254,8 @@ private renderAdder(): void {
           : undefined;
       const potassiumMgPer100 = parseOptNum(this.newFoodDraft.potassiumMgPer100);
       const sugarPer100 = parseOptNum(this.newFoodDraft.sugarPer100);
+      const packGramsRaw = parseOptNum(this.newFoodDraft.packGrams);
+      const priceRubRaw = parseOptNum(this.newFoodDraft.priceRub);
 
       const rawWaterPct = parseOptNum(this.newFoodDraft.waterPercent);
       const waterPercent = this.newFoodDraft.isFluid
@@ -2183,6 +2280,16 @@ private renderAdder(): void {
             ? Math.round(potassiumMgPer100)
             : undefined,
         sugarPer100,
+        packGrams:
+          packGramsRaw !== undefined && packGramsRaw > 0
+            ? Math.round(packGramsRaw)
+            : undefined,
+        priceRub:
+          priceRubRaw !== undefined && priceRubRaw > 0
+            ? round1(priceRubRaw)
+            : undefined,
+        priceSource:
+          priceRubRaw !== undefined && priceRubRaw > 0 ? "manual" : undefined,
       });
 
       this.plugin.pantryStore.syncFoodName(saved.id, saved.name);
@@ -3260,6 +3367,339 @@ private renderAdder(): void {
         gramsInp.focus();
         gramsInp.select();
       }, 10);
+    }
+  }
+
+  private renderShoppingTab(): void {
+    this.shoppingEl.empty();
+
+    const card = this.shoppingEl.createDiv("my-nt-consumption-card");
+    const report = this.consumptionReport;
+
+    const head = card.createDiv("my-nt-cons-head");
+    const headLeft = head.createDiv("my-nt-cons-head-left");
+    headLeft.createSpan({
+      cls: "my-nt-section-title",
+      text: "Расход · 7 дн.",
+    });
+
+    if (report && report.validDays > 0) {
+      headLeft.createSpan({
+        cls: "my-nt-cons-meta-pill",
+        text: `${report.validDays} дн.`,
+        attr: { title: `Рассчитано по ${report.validDays} полным дням за ${report.windowDays} дн.` },
+      });
+    }
+
+    const controls = head.createDiv("my-nt-cons-controls");
+
+    const filterSeg = controls.createDiv("my-nt-mini-seg");
+    const filterOpts: Array<{ id: "regular" | "all"; label: string }> = [
+      { id: "regular", label: "Регулярные" },
+      { id: "all", label: "Все" },
+    ];
+    for (const opt of filterOpts) {
+      const b = filterSeg.createEl("button", {
+        cls:
+          "my-nt-mini-seg-btn" +
+          (this.consumptionFilter === opt.id ? " is-active" : ""),
+        text: opt.label,
+        attr: { type: "button" },
+      });
+      b.onclick = () => {
+        if (this.consumptionFilter === opt.id) return;
+        this.consumptionFilter = opt.id;
+        this.renderShoppingTab();
+      };
+    }
+
+    const sortSeg = controls.createDiv("my-nt-mini-seg");
+    const sortOpts: Array<{ id: "stock" | "weekly"; label: string }> = [
+      { id: "stock", label: "Запас" },
+      { id: "weekly", label: "Расход" },
+    ];
+    for (const opt of sortOpts) {
+      const b = sortSeg.createEl("button", {
+        cls:
+          "my-nt-mini-seg-btn" +
+          (this.consumptionSort === opt.id ? " is-active" : ""),
+        text: opt.label,
+        attr: { type: "button" },
+      });
+      b.onclick = () => {
+        if (this.consumptionSort === opt.id) return;
+        this.consumptionSort = opt.id;
+        this.renderShoppingTab();
+      };
+    }
+
+    if (this.isLoadingConsumption && !report) {
+      card.createDiv({ cls: "my-nt-empty", text: "Считаю расход…" });
+      return;
+    }
+
+    if (!report || report.items.length === 0) {
+      card.createDiv({
+        cls: "my-nt-empty",
+        text: "Нет завершённых дней за последние 28 дней.",
+      });
+      return;
+    }
+
+    interface EnrichedRow {
+      stat: ProductConsumptionStat;
+      food: FoodItem | undefined;
+      pantryItem: PantryItem | undefined;
+      currentGrams: number | null;
+      unlimited: boolean;
+      daysLeft: number | null;
+    }
+
+    const allFoods = this.plugin.foodStore.getAllFoods();
+    const enriched: EnrichedRow[] = report.items
+      .filter((s) => (this.consumptionFilter === "regular" ? s.isRegular : true))
+      .map((stat) => {
+        const food =
+          (stat.foodId ? this.plugin.foodStore.findById(stat.foodId) : undefined) ??
+          allFoods.find(
+            (f) => f.name.trim().toLowerCase() === stat.key
+          );
+        const pantryItem = this.plugin.pantryStore.findByFood(
+          food?.id ?? stat.foodId,
+          food?.name ?? stat.name
+        );
+        const unlimited = Boolean(pantryItem?.unlimited);
+        const currentGrams = pantryItem
+          ? this.plugin.pantryStore.getEffectiveGrams(pantryItem, food)
+          : 0;
+        const daysLeft =
+          unlimited || currentGrams === null
+            ? null
+            : stat.dailyGrams > 0
+              ? round1(currentGrams / stat.dailyGrams)
+              : null;
+        return { stat, food, pantryItem, currentGrams, unlimited, daysLeft };
+      });
+
+    const lowCount = enriched.filter(
+      (r) =>
+        r.stat.isRegular &&
+        !r.unlimited &&
+        r.daysLeft !== null &&
+        r.daysLeft < DEFAULT_LOW_STOCK_DAYS
+    ).length;
+
+    if (lowCount > 0) {
+      headLeft.createSpan({
+        cls: "my-nt-cons-low-pill",
+        text: `! ${lowCount}`,
+        attr: { title: `Заканчивается (< ${DEFAULT_LOW_STOCK_DAYS} дн.)` },
+      });
+    }
+
+    enriched.sort((a, b) => {
+      if (this.consumptionSort === "stock") {
+        const dA = a.unlimited ? 9999 : (a.daysLeft ?? 9998);
+        const dB = b.unlimited ? 9999 : (b.daysLeft ?? 9998);
+        if (dA !== dB) return dA - dB;
+        return b.stat.weeklyGrams - a.stat.weeklyGrams;
+      }
+      return b.stat.weeklyGrams - a.stat.weeklyGrams;
+    });
+
+    if (enriched.length === 0) {
+      card.createDiv({
+        cls: "my-nt-empty",
+        text: "Регулярных позиций пока нет — переключи на «Все».",
+      });
+      return;
+    }
+
+    const colHead = card.createDiv("my-nt-cons-cols");
+    colHead.createSpan({ text: "Продукт" });
+    colHead.createSpan({ cls: "is-right", text: "Упак. · ₽" });
+    colHead.createSpan({ cls: "is-right", text: "В неделю" });
+    colHead.createSpan({ cls: "is-right", text: "Дома" });
+    colHead.createSpan({ cls: "is-right", text: "Запас" });
+
+    const listEl = card.createDiv("my-nt-cons-list");
+    const fmtInt = (n: number) => Math.round(n).toLocaleString("ru-RU");
+    const fmtDays = (d: number) =>
+      d >= 10
+        ? `${Math.round(d)} д`
+        : `${String(round1(d)).replace(".", ",")} д`;
+
+    for (const r of enriched) {
+      const unit = r.food?.isFluid ? "мл" : r.stat.unit;
+      const rowWrap = listEl.createDiv("my-nt-cons-item");
+      const row = rowWrap.createDiv("my-nt-cons-row");
+
+      // 1. Название
+      const nameCol = row.createDiv("my-nt-cons-name-col");
+      nameCol.createSpan({
+        cls: "my-nt-cons-name",
+        text: r.food?.name ?? r.stat.name,
+      });
+      nameCol.createSpan({
+        cls: "my-nt-cons-days-meta",
+        text: `${r.stat.daysEaten}/${report.validDays}`,
+        attr: { title: `Дней в рационе: ${r.stat.daysEaten} из ${report.validDays}` },
+      });
+
+      // 2. Упаковка / цена
+      const metaCol = row.createDiv("my-nt-cons-meta-col");
+      if (r.food) {
+        const foodRef = r.food;
+        const metaParts: string[] = [];
+        if (foodRef.packGrams) metaParts.push(`${foodRef.packGrams} ${unit}`);
+        if (foodRef.priceRub) {
+          const pref = foodRef.priceSource === "ai" ? "~" : "";
+          metaParts.push(`${pref}${Math.round(foodRef.priceRub)} ₽`);
+        }
+        const isEditingThis = this.editingPurchaseFoodId === foodRef.id;
+        const metaBtn = metaCol.createEl("button", {
+          cls:
+            "my-nt-cons-meta-btn" +
+            (metaParts.length === 0 ? " is-empty" : "") +
+            (isEditingThis ? " is-active" : ""),
+          text: metaParts.length > 0 ? metaParts.join(" · ") : "+ ₽",
+          attr: { type: "button", title: "Указать упаковку и цену" },
+        });
+        metaBtn.onclick = () => {
+          if (this.editingPurchaseFoodId === foodRef.id) {
+            this.editingPurchaseFoodId = null;
+          } else {
+            this.editingPurchaseFoodId = foodRef.id;
+            this.purchasePackDraft = foodRef.packGrams
+              ? String(foodRef.packGrams)
+              : "";
+            this.purchasePriceDraft = foodRef.priceRub
+              ? String(foodRef.priceRub)
+              : "";
+          }
+          this.renderShoppingTab();
+        };
+      } else {
+        metaCol.createSpan({ cls: "my-nt-cons-muted", text: "—" });
+      }
+
+      // 3. Расход в неделю
+      row.createSpan({
+        cls: "my-nt-cons-num",
+        text: `${fmtInt(r.stat.weeklyGrams)} ${unit}`,
+      });
+
+      // 4. Остаток дома
+      const stockText = r.unlimited
+        ? "∞"
+        : r.pantryItem
+          ? this.plugin.pantryStore.formatAmount(r.pantryItem, r.food)
+          : "—";
+      row.createSpan({
+        cls:
+          "my-nt-cons-stock" +
+          (!r.pantryItem && !r.unlimited ? " is-zero" : "") +
+          (r.unlimited ? " is-unlimited" : ""),
+        text: stockText,
+      });
+
+      // 5. Запас в днях
+      let daysCls = "my-nt-cons-days";
+      let daysText = "—";
+      if (r.unlimited) {
+        daysText = "∞";
+        daysCls += " is-unlimited";
+      } else if (r.daysLeft !== null) {
+        daysText = r.daysLeft <= 0 ? "0 д" : fmtDays(r.daysLeft);
+        if (r.daysLeft < DEFAULT_LOW_STOCK_DAYS) daysCls += " is-low";
+        else if (r.daysLeft < 7) daysCls += " is-mid";
+        else daysCls += " is-ok";
+      }
+      row.createSpan({ cls: daysCls, text: daysText });
+
+      // Инлайн-редактор упаковки и цены
+      if (r.food && this.editingPurchaseFoodId === r.food.id) {
+        const foodRef = r.food;
+        const editor = rowWrap.createDiv("my-nt-cons-editor");
+
+        const packInp = editor.createEl("input", {
+          cls: "my-nt-field-input my-nt-cons-ed-inp",
+          attr: {
+            type: "number",
+            inputmode: "numeric",
+            min: "1",
+            placeholder: `Упак., ${unit}`,
+            value: this.purchasePackDraft,
+          },
+        });
+        packInp.oninput = () => {
+          this.purchasePackDraft = packInp.value;
+        };
+
+        const priceInp = editor.createEl("input", {
+          cls: "my-nt-field-input my-nt-cons-ed-inp",
+          attr: {
+            type: "number",
+            inputmode: "decimal",
+            min: "0",
+            step: "1",
+            placeholder: "Цена, ₽",
+            value: this.purchasePriceDraft,
+          },
+        });
+        priceInp.oninput = () => {
+          this.purchasePriceDraft = priceInp.value;
+        };
+
+        const doSaveMeta = () => {
+          const pNum = Number(this.purchasePackDraft.trim().replace(",", "."));
+          const rNum = Number(this.purchasePriceDraft.trim().replace(",", "."));
+          this.plugin.foodStore.updateFoodPurchaseMeta(foodRef.id, {
+            packGrams:
+              this.purchasePackDraft.trim() && Number.isFinite(pNum) && pNum > 0
+                ? pNum
+                : undefined,
+            priceRub:
+              this.purchasePriceDraft.trim() && Number.isFinite(rNum) && rNum > 0
+                ? rNum
+                : undefined,
+            priceSource: "manual",
+          });
+          this.editingPurchaseFoodId = null;
+          this.renderShoppingTab();
+        };
+
+        const onKey = (e: KeyboardEvent) => {
+          if (e.key === "Enter") {
+            e.preventDefault();
+            doSaveMeta();
+          } else if (e.key === "Escape") {
+            this.editingPurchaseFoodId = null;
+            this.renderShoppingTab();
+          }
+        };
+        packInp.onkeydown = onKey;
+        priceInp.onkeydown = onKey;
+
+        const okBtn = editor.createEl("button", {
+          cls: "mod-cta my-nt-btn my-nt-cons-ed-ok",
+          attr: { type: "button", title: "Сохранить" },
+        });
+        setIcon(okBtn, "check");
+        okBtn.onclick = doSaveMeta;
+
+        const cancelBtn = editor.createEl("button", {
+          cls: "my-nt-meal-del",
+          attr: { type: "button", title: "Отмена" },
+        });
+        setIcon(cancelBtn, "x");
+        cancelBtn.onclick = () => {
+          this.editingPurchaseFoodId = null;
+          this.renderShoppingTab();
+        };
+
+        window.setTimeout(() => packInp.focus(), 10);
+      }
     }
   }
 }

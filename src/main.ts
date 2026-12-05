@@ -344,6 +344,7 @@ export default class MyNutritionTrackerPlugin extends Plugin {
     this.registerObsidianProtocolHandler("my-nutrition", (params) => {
       this.openNutrition({
         dateISO: params.date || undefined,
+        tab: params.tab === "shopping" ? "shopping" : undefined,
       });
     });
 
@@ -351,6 +352,12 @@ export default class MyNutritionTrackerPlugin extends Plugin {
       id: "open-nutrition-tracker",
       name: "Открыть дневник питания и БЖУ",
       callback: () => this.openNutrition(),
+    });
+
+    this.addCommand({
+      id: "open-nutrition-shopping",
+      name: "Открыть закупки и расход продуктов",
+      callback: () => this.openNutrition({ tab: "shopping" }),
     });
   }
 

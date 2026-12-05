@@ -4,6 +4,7 @@ import {
   FoodCatalogFileData,
   FoodItem,
   FoodQuality,
+  PriceSource,
   cloneDefaultFoods,
   inferFoodQuality,
   makeFoodId,
@@ -57,6 +58,12 @@ function sanitizeFoodItem(raw: unknown): FoodItem | null {
   const sodiumRaw = optNum(f.sodiumMgPer100);
   const potassiumRaw = optNum(f.potassiumMgPer100);
   const sugarRaw = optNum(f.sugarPer100);
+  const packGramsRaw = optNum(f.packGrams);
+  const priceRubRaw = optNum(f.priceRub);
+  const priceSource: PriceSource | undefined =
+    f.priceSource === "manual" || f.priceSource === "ai"
+      ? f.priceSource
+      : undefined;
 
   return {
     id,
@@ -74,6 +81,15 @@ function sanitizeFoodItem(raw: unknown): FoodItem | null {
       ? { potassiumMgPer100: Math.round(potassiumRaw) }
       : {}),
     ...(sugarRaw !== undefined ? { sugarPer100: sugarRaw } : {}),
+    ...(packGramsRaw !== undefined && packGramsRaw > 0
+      ? { packGrams: Math.round(packGramsRaw) }
+      : {}),
+    ...(priceRubRaw !== undefined && priceRubRaw > 0
+      ? { priceRub: round1(priceRubRaw) }
+      : {}),
+    ...(priceRubRaw !== undefined && priceRubRaw > 0 && priceSource
+      ? { priceSource }
+      : {}),
     useCount: Math.max(0, Math.round(num(f.useCount, 0))),
     lastUsedAt: Math.max(0, Math.round(num(f.lastUsedAt, 0))),
   };
@@ -237,6 +253,24 @@ async load(): Promise<void> {
       draft.sugarPer100 >= 0
         ? round1(draft.sugarPer100)
         : undefined;
+    const packGrams =
+      typeof draft.packGrams === "number" &&
+      Number.isFinite(draft.packGrams) &&
+      draft.packGrams > 0
+        ? Math.round(draft.packGrams)
+        : undefined;
+    const priceRub =
+      typeof draft.priceRub === "number" &&
+      Number.isFinite(draft.priceRub) &&
+      draft.priceRub > 0
+        ? round1(draft.priceRub)
+        : undefined;
+    const priceSource: PriceSource | undefined =
+      priceRub !== undefined
+        ? draft.priceSource === "ai"
+          ? "ai"
+          : "manual"
+        : undefined;
 
     if (existing) {
       existing.name = cleanName;
@@ -261,6 +295,15 @@ async load(): Promise<void> {
       else delete existing.potassiumMgPer100;
       if (sugarPer100 !== undefined) existing.sugarPer100 = sugarPer100;
       else delete existing.sugarPer100;
+      if (packGrams !== undefined) existing.packGrams = packGrams;
+      else delete existing.packGrams;
+      if (priceRub !== undefined) {
+        existing.priceRub = priceRub;
+        existing.priceSource = priceSource;
+      } else {
+        delete existing.priceRub;
+        delete existing.priceSource;
+      }
       this.requestSave();
       return existing;
     }
@@ -279,6 +322,8 @@ async load(): Promise<void> {
       ...(sodiumMgPer100 !== undefined ? { sodiumMgPer100 } : {}),
       ...(potassiumMgPer100 !== undefined ? { potassiumMgPer100 } : {}),
       ...(sugarPer100 !== undefined ? { sugarPer100 } : {}),
+      ...(packGrams !== undefined ? { packGrams } : {}),
+      ...(priceRub !== undefined ? { priceRub, priceSource } : {}),
       useCount: 1,
       lastUsedAt: Date.now(),
     };
@@ -315,6 +360,43 @@ async load(): Promise<void> {
     item.quality = cur === "treat" ? "base" : "treat";
     this.requestSave();
     return item.quality;
+  }
+
+  updateFoodPurchaseMeta(
+    foodId: string,
+    patch: {
+      packGrams?: number;
+      priceRub?: number;
+      priceSource?: PriceSource;
+    }
+  ): boolean {
+    const item = this.findById(foodId);
+    if (!item) return false;
+
+    if (
+      typeof patch.packGrams === "number" &&
+      Number.isFinite(patch.packGrams) &&
+      patch.packGrams > 0
+    ) {
+      item.packGrams = Math.round(patch.packGrams);
+    } else {
+      delete item.packGrams;
+    }
+
+    if (
+      typeof patch.priceRub === "number" &&
+      Number.isFinite(patch.priceRub) &&
+      patch.priceRub > 0
+    ) {
+      item.priceRub = round1(patch.priceRub);
+      item.priceSource = patch.priceSource === "ai" ? "ai" : "manual";
+    } else {
+      delete item.priceRub;
+      delete item.priceSource;
+    }
+
+    this.requestSave();
+    return true;
   }
 
   deleteFood(foodId: string): boolean {

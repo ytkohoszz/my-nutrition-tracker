@@ -78,7 +78,8 @@
 .my-nt-summary-card,
 .my-nt-adder-card,
 .my-nt-log-card,
-.my-nt-pantry-card {
+.my-nt-pantry-card,
+.my-nt-consumption-card {
   padding: 16px 18px;
   border-radius: calc(var(--radius-ml, 14px) + 2px);
   -electron-corner-smoothing: var(--corner-smoothing, 60%);
@@ -1992,6 +1993,28 @@
     overflow-y: auto;
     padding-right: 2px;
   }
+
+  .my-nt-modal.is-tab-shopping .my-nt-shopping-view {
+    grid-column: 1 / -1;
+    grid-row: 2 / 4;
+    align-self: stretch;
+    height: 100%;
+    min-height: 0;
+    overflow: hidden;
+  }
+
+  .my-nt-consumption-card {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow: hidden;
+  }
+
+  .my-nt-cons-list {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    padding-right: 2px;
+  }
 }
 
 /* ---------- iPadOS / Mobile (тач + клавиатура/трекпад) ---------- */
@@ -3019,6 +3042,399 @@ body.is-phone .my-nt-ai-rec-top {
 body.is-phone .my-nt-modal button.my-nt-ai-rec-apply {
   height: 36px !important;
   min-height: 36px !important;
+}
+
+/* ---------- Переключатель вкладок в шапке ---------- */
+.my-nt-header-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.my-nt-tab-seg,
+.my-nt-mini-seg {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border-radius: var(--radius-xl, 20px);
+  background: var(--tab-sidebar-container-bg, var(--background-secondary));
+  box-shadow: inset 0 0 0 0.5px var(--trans-faint-25, var(--background-modifier-border));
+}
+
+.my-nt-modal button.my-nt-tab-btn {
+  height: 26px !important;
+  min-height: 26px !important;
+  padding: 0 12px !important;
+  border-radius: var(--radius-xxl, 22px) !important;
+  font-size: 0.76rem !important;
+  font-weight: var(--font-semi-medium, 500) !important;
+  background: transparent !important;
+  color: var(--icon-color, var(--text-muted)) !important;
+  white-space: nowrap;
+}
+
+.my-nt-modal button.my-nt-tab-btn:hover {
+  color: var(--color-base-100, var(--text-normal)) !important;
+}
+
+.my-nt-modal button.my-nt-tab-btn.is-active {
+  background: var(--tab-sidebar-bg, var(--background-primary)) !important;
+  color: var(--color-base-100, var(--text-normal)) !important;
+  font-weight: var(--font-semibold, 600) !important;
+  box-shadow: var(--shadow-tab, var(--shadow-s)) !important;
+}
+
+.my-nt-shopping-view {
+  display: none;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+
+.my-nt-modal.is-tab-shopping .my-nt-summary-card,
+.my-nt-modal.is-tab-shopping .my-nt-adder-card,
+.my-nt-modal.is-tab-shopping .my-nt-right-col {
+  display: none !important;
+}
+
+.my-nt-modal.is-tab-shopping .my-nt-shopping-view {
+  display: flex;
+}
+
+.my-nt-form-purchase {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--trans-faint-20, var(--background-modifier-border));
+}
+
+/* ---------- Вкладка «Закупки»: таблица недельного расхода ---------- */
+.my-nt-cons-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.my-nt-cons-head-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.my-nt-cons-meta-pill,
+.my-nt-cons-low-pill {
+  padding: 2px 8px;
+  border-radius: var(--pill-radius, var(--radius-l, 18px));
+  font-size: 0.71rem;
+  font-weight: var(--font-semibold, 600);
+  font-variant-numeric: tabular-nums;
+}
+
+.my-nt-cons-meta-pill {
+  background: var(--background-primary);
+  color: var(--icon-color, var(--text-muted));
+  box-shadow: inset 0 0 0 0.5px var(--trans-faint-25, var(--background-modifier-border));
+}
+
+.my-nt-cons-low-pill {
+  background: color-mix(in oklab, var(--color-red, #d85b57) 13%, transparent);
+  color: color-mix(in oklab, var(--color-red, #d85b57) 82%, var(--text-normal));
+}
+
+.my-nt-cons-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.my-nt-modal button.my-nt-mini-seg-btn {
+  height: 24px !important;
+  min-height: 24px !important;
+  padding: 0 9px !important;
+  border-radius: var(--radius-xxl, 22px) !important;
+  font-size: 0.72rem !important;
+  font-weight: var(--font-semi-medium, 500) !important;
+  background: transparent !important;
+  color: var(--icon-color, var(--text-muted)) !important;
+  white-space: nowrap;
+}
+
+.my-nt-modal button.my-nt-mini-seg-btn.is-active {
+  background: var(--tab-sidebar-bg, var(--background-primary)) !important;
+  color: var(--color-base-100, var(--text-normal)) !important;
+  font-weight: var(--font-semibold, 600) !important;
+  box-shadow: var(--shadow-tab, var(--shadow-s)) !important;
+}
+
+.my-nt-cons-cols,
+.my-nt-cons-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1.8fr) auto 86px 96px 58px;
+  align-items: center;
+  gap: 10px;
+}
+
+.my-nt-cons-cols {
+  padding: 0 4px 6px;
+  border-bottom: 1px solid var(--trans-faint-25, var(--background-modifier-border));
+  font-size: 0.7rem;
+  font-weight: var(--font-semi-medium, 500);
+  color: var(--text-faint);
+  flex-shrink: 0;
+}
+
+.my-nt-cons-cols .is-right {
+  text-align: right;
+}
+
+.my-nt-cons-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.my-nt-cons-item {
+  border-bottom: 1px solid var(--trans-faint-20, var(--background-modifier-border));
+}
+
+.my-nt-cons-item:last-child {
+  border-bottom: none;
+}
+
+.my-nt-cons-row {
+  padding: 8px 4px;
+}
+
+.my-nt-cons-name-col {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+}
+
+.my-nt-cons-name {
+  font-size: 0.85rem;
+  font-weight: var(--font-semi-medium, 500);
+  color: var(--color-base-100, var(--text-normal));
+  line-height: 1.28;
+  overflow-wrap: anywhere;
+}
+
+.my-nt-cons-days-meta {
+  font-size: 0.69rem;
+  color: var(--text-faint);
+  font-variant-numeric: tabular-nums;
+  flex-shrink: 0;
+}
+
+.my-nt-cons-meta-col {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.my-nt-modal button.my-nt-cons-meta-btn {
+  height: 24px !important;
+  min-height: 24px !important;
+  padding: 0 8px !important;
+  border-radius: var(--pill-radius, var(--radius-l, 18px)) !important;
+  background: var(--background-primary) !important;
+  box-shadow: inset 0 0 0 0.5px var(--trans-faint-25, var(--background-modifier-border)) !important;
+  font-size: 0.72rem !important;
+  font-weight: var(--font-semi-medium, 500) !important;
+  font-variant-numeric: tabular-nums;
+  color: var(--icon-color, var(--text-muted)) !important;
+  white-space: nowrap;
+}
+
+.my-nt-modal button.my-nt-cons-meta-btn.is-empty {
+  color: var(--text-faint) !important;
+}
+
+.my-nt-modal button.my-nt-cons-meta-btn:hover,
+.my-nt-modal button.my-nt-cons-meta-btn.is-active {
+  color: var(--color-base-100, var(--text-normal)) !important;
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--interactive-accent) 55%, transparent) !important;
+}
+
+.my-nt-cons-muted {
+  font-size: 0.74rem;
+  color: var(--text-faint);
+}
+
+.my-nt-cons-num,
+.my-nt-cons-stock {
+  text-align: right;
+  font-size: 0.8rem;
+  font-weight: var(--font-semi-medium, 500);
+  font-variant-numeric: tabular-nums;
+  color: var(--color-base-100, var(--text-normal));
+  white-space: nowrap;
+}
+
+.my-nt-cons-stock {
+  color: var(--icon-color, var(--text-muted));
+}
+
+.my-nt-cons-stock.is-zero {
+  color: var(--text-faint);
+}
+
+.my-nt-cons-stock.is-unlimited,
+.my-nt-cons-days.is-unlimited {
+  color: var(--color-cyan, #46b5d1);
+}
+
+.my-nt-cons-days {
+  justify-self: end;
+  padding: 2px 7px;
+  border-radius: var(--pill-radius, var(--radius-l, 18px));
+  font-size: 0.72rem;
+  font-weight: var(--font-semibold, 600);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  color: var(--icon-color, var(--text-muted));
+  background: var(--background-primary);
+}
+
+.my-nt-cons-days.is-low {
+  color: color-mix(in oklab, var(--color-red, #d85b57) 85%, var(--text-normal));
+  background: color-mix(in oklab, var(--color-red, #d85b57) 14%, transparent);
+}
+
+.my-nt-cons-days.is-mid {
+  color: var(--color-orange, #e5a158);
+  background: color-mix(in oklab, var(--color-orange, #e5a158) 13%, transparent);
+}
+
+.my-nt-cons-days.is-ok {
+  color: var(--color-green, #4aab80);
+  background: color-mix(in oklab, var(--color-green, #4aab80) 13%, transparent);
+}
+
+.my-nt-cons-editor {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 4px 8px;
+}
+
+.my-nt-modal input.my-nt-cons-ed-inp {
+  width: 112px !important;
+  height: 30px !important;
+  min-height: 30px !important;
+  padding: 0 9px !important;
+  font-size: 0.78rem !important;
+}
+
+.my-nt-modal button.my-nt-cons-ed-ok {
+  width: 30px !important;
+  min-width: 30px !important;
+  height: 30px !important;
+  min-height: 30px !important;
+  padding: 0 !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+}
+
+/* Тач и iPhone для вкладки «Закупки» */
+body.is-mobile .my-nt-modal button.my-nt-tab-btn,
+body.is-tablet .my-nt-modal button.my-nt-tab-btn {
+  height: 32px !important;
+  min-height: 32px !important;
+  padding: 0 13px !important;
+}
+
+body.is-mobile .my-nt-modal button.my-nt-mini-seg-btn,
+body.is-tablet .my-nt-modal button.my-nt-mini-seg-btn {
+  height: 30px !important;
+  min-height: 30px !important;
+  padding: 0 10px !important;
+}
+
+body.is-mobile .my-nt-modal button.my-nt-cons-meta-btn,
+body.is-tablet .my-nt-modal button.my-nt-cons-meta-btn {
+  height: 30px !important;
+  min-height: 30px !important;
+}
+
+body.is-phone .my-nt-consumption-card {
+  padding: 12px 13px;
+  gap: 10px;
+}
+
+body.is-phone .my-nt-top-row {
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+body.is-phone .my-nt-cons-cols {
+  display: none;
+}
+
+body.is-phone .my-nt-cons-row {
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  grid-template-rows: auto auto;
+  gap: 5px 8px;
+  padding: 9px 2px;
+}
+
+body.is-phone .my-nt-cons-name-col {
+  grid-column: 1 / 3;
+  grid-row: 1;
+}
+
+body.is-phone .my-nt-cons-days {
+  grid-column: 3;
+  grid-row: 1;
+}
+
+body.is-phone .my-nt-cons-num {
+  grid-column: 1;
+  grid-row: 2;
+  text-align: left;
+  font-size: 0.75rem;
+  color: var(--icon-color, var(--text-muted));
+}
+
+body.is-phone .my-nt-cons-num::after {
+  content: "/нед";
+  color: var(--text-faint);
+}
+
+body.is-phone .my-nt-cons-stock {
+  grid-column: 2;
+  grid-row: 2;
+  font-size: 0.75rem;
+}
+
+body.is-phone .my-nt-cons-meta-col {
+  grid-column: 3;
+  grid-row: 2;
+}
+
+body.is-phone .my-nt-cons-editor {
+  flex-wrap: wrap;
+}
+
+body.is-phone .my-nt-modal input.my-nt-cons-ed-inp {
+  flex: 1 1 110px;
+  width: auto !important;
+  height: 38px !important;
+  min-height: 38px !important;
+}
+
+body.is-phone .my-nt-modal button.my-nt-cons-ed-ok {
+  width: 38px !important;
+  min-width: 38px !important;
+  height: 38px !important;
+  min-height: 38px !important;
 }
 
 @media (prefers-reduced-motion: reduce) {

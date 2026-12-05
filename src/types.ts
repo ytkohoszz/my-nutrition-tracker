@@ -155,6 +155,7 @@ export const HEALTH_GOAL_MODE_LABELS: Record<HealthGoalMode, string> = {
 };
 
 export type FoodQuality = "base" | "treat";
+export type PriceSource = "manual" | "ai";
 
 export interface FoodItem {
   id: string;
@@ -176,6 +177,11 @@ export interface FoodItem {
   potassiumMgPer100?: number;
   /** Добавленный сахар (сладости, снеки, соусы), г на 100 г/мл — необязательно */
   sugarPer100?: number;
+  /** Стандартная магазинная упаковка, г или мл */
+  packGrams?: number;
+  /** Цена одной упаковки (или за 1 кг/л, если packGrams не задан), ₽ */
+  priceRub?: number;
+  priceSource?: PriceSource;
   useCount: number;
   lastUsedAt: number;
 }
