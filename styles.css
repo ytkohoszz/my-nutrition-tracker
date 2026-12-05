@@ -2812,7 +2812,21 @@ body.is-phone .my-nt-water-chip {
   display: inline-flex;
   align-items: center;
   justify-content: flex-end;
-  gap: 4px;
+  gap: 5px;
+  flex-shrink: 0;
+}
+
+.my-nt-pantry-low {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 16px;
+  font-size: 0.78rem;
+  font-weight: var(--font-bold, 700);
+  line-height: 1;
+  color: color-mix(in oklab, var(--color-red, #d85b57) 72%, var(--text-muted));
+  user-select: none;
   flex-shrink: 0;
 }
 

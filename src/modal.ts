@@ -45,6 +45,11 @@ import {
   AiMealType,
   requestAiMealRecommendation,
 } from "./ai-meal-advisor";
+import {
+  ConsumptionReport,
+  computeConsumptionReport,
+  getPantryStockStatus,
+} from "./consumption-stats";
 
 export interface OpenNutritionOptions {
   dateISO?: string;
@@ -113,6 +118,8 @@ export class NutritionTrackerModal extends Modal {
   private pantryDraftPieces = "";
   private pantryDraftUnlimited = false;
   private returnNewFoodToPantry = false;
+
+  private consumptionReport: ConsumptionReport | null = null;
 
   private isAiAdvising = false;
   private aiMealLoadingType: AiMealType | null = null;
@@ -240,6 +247,7 @@ export class NutritionTrackerModal extends Modal {
     void this.refreshAll().then(() => {
       this.focusSafeContainer();
       window.setTimeout(() => this.focusSafeContainer(), 30);
+      void this.refreshConsumptionStats();
     });
   }
 
@@ -325,6 +333,26 @@ export class NutritionTrackerModal extends Modal {
         food.sugarPer100 !== undefined ? String(food.sugarPer100) : "",
     };
     this.renderAdder();
+  }
+
+  private async refreshConsumptionStats(): Promise<void> {
+    const activeGoalSnap = this.plugin.settings.syncWithHealthGoal
+      ? this.plugin.healthGoal
+      : null;
+    const rawGoal =
+      activeGoalSnap?.targetCalories ?? this.plugin.settings.dailyCalorieGoal;
+    const calorieGoal =
+      typeof rawGoal === "number" && rawGoal > 0 ? Math.round(rawGoal) : null;
+
+    const report = await computeConsumptionReport({
+      app: this.app,
+      settings: this.plugin.settings,
+      foodStore: this.plugin.foodStore,
+      calorieGoal,
+    });
+    if (this.closed) return;
+    this.consumptionReport = report;
+    this.renderPantry();
   }
 
   private getActiveWaterGoalMl(): number | null {
@@ -2942,6 +2970,23 @@ private renderAdder(): void {
       };
 
       const right = row.createDiv("my-nt-pantry-right");
+
+      const stockStatus = getPantryStockStatus(
+        item,
+        food,
+        this.plugin.pantryStore,
+        this.consumptionReport
+      );
+      if (stockStatus?.isLow) {
+        right.createSpan({
+          cls: "my-nt-pantry-low",
+          text: "!",
+          attr: {
+            title: `~${stockStatus.daysLeft} дн. · ${stockStatus.weeklyGrams} ${stockStatus.unit}/нед`,
+            "aria-label": `Мало запаса (~${stockStatus.daysLeft} дн.)`,
+          },
+        });
+      }
 
       const qtyBtn = right.createEl("button", {
         cls: "my-nt-pantry-qty-btn" + (item.unlimited ? " is-unlimited" : ""),
