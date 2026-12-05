@@ -11,8 +11,21 @@ import {
   HealthGoalSnapshot,
   NutritionPluginSettings,
   PantryItem,
+  PlannedMealEntry,
   calculatePortionNutrition,
 } from "./types";
+
+export type AiMealType = "breakfast" | "lunch" | "dinner" | "topup";
+
+export const AI_MEAL_TYPE_META: Record<
+  AiMealType,
+  { label: string; headerTitle: string }
+> = {
+  breakfast: { label: "Завтрак", headerTitle: "Завтрак · варианты" },
+  lunch: { label: "Обед", headerTitle: "Обед · варианты" },
+  dinner: { label: "Ужин", headerTitle: "Ужин · варианты" },
+  topup: { label: "Что съесть", headerTitle: "Добор · варианты" },
+};
 
 export interface AiMealOptionItem {
   food: FoodItem;
@@ -47,9 +60,11 @@ export type AiMealAdvisorResult =
   | { ok: false; error: string };
 
 export interface AiMealAdvisorContext {
+  mealType: AiMealType;
   totals: DailyMacrosSummary;
   micros: DailyMicroSummary;
   waterMl: number;
+  plannedEntries: PlannedMealEntry[];
   calorieGoal: number | null;
   waterGoalMl: number | null;
   healthGoal: HealthGoalSnapshot | null;
@@ -81,6 +96,49 @@ function parsePosNum(v: unknown): number | null {
     return Number.isFinite(n) && n > 0 ? n : null;
   }
   return null;
+}
+
+function buildMealScenarioGuidance(
+  mealType: AiMealType,
+  calorieGoal: number | null,
+  remainingKcal: number | null
+): string {
+  const shareBudget = (minPct: number, maxPct: number, fallback: string): string => {
+    if (remainingKcal !== null && remainingKcal <= 80) {
+      return "калории дня уже почти закрыты — предложи лёгкий вариант до 150–200 ккал (белок, калий или напиток без сахара)";
+    }
+    if (calorieGoal === null) return fallback;
+    const rawMin = Math.round((calorieGoal * minPct) / 10) * 10;
+    const rawMax = Math.round((calorieGoal * maxPct) / 10) * 10;
+    if (remainingKcal !== null && remainingKcal < rawMax) {
+      const lo = Math.min(rawMin, Math.max(150, remainingKcal - 100));
+      return `~${lo}–${remainingKcal} ккал (в пределах остатка дня)`;
+    }
+    return `~${rawMin}–${rawMax} ккал`;
+  };
+
+  switch (mealType) {
+    case "breakfast":
+      return [
+        `Сценарий: ЗАВТРАК (один приём пищи, НЕ на весь день). Ориентир по калориям: ${shareBudget(0.24, 0.32, "500–700 ккал")}.`,
+        "Предпочитай утренние сочетания из наличия (каши, яйца, творог, хлеб, фрукты/сухофрукты, молоко, кофе/чай, протеин), хороший старт по белку (25–40 г) и энергии.",
+      ].join("\n");
+    case "lunch":
+      return [
+        `Сценарий: ОБЕД (один сытный приём пищи, НЕ на весь день). Ориентир по калориям: ${shareBudget(0.32, 0.42, "700–950 ккал")}.`,
+        "Предпочитай основные блюда и гарниры из наличия (готовые блюда, крупы, макароны, мясо/птица/рыба, бобовые, яйца, хлеб), ориентир по белку 35–55 г.",
+      ].join("\n");
+    case "dinner":
+      return [
+        `Сценарий: УЖИН (один приём пищи). Ориентир по калориям: ${shareBudget(0.25, 0.35, "550–800 ккал")}.`,
+        "Упор на белок и калий, умеренно по соли и добавленному сахару, чтобы не задерживать воду на ночь.",
+      ].join("\n");
+    case "topup":
+      return [
+        "Сценарий: ДОБОР ОСТАТКА ДНЯ (завтрак/обед/ужин уже были или запланированы).",
+        "Закрой оставшиеся калории, белок, калий и воду, не пробивая потолок жиров, натрия и добавленного сахара. Если калории уже закрыты — предложи лёгкий калийный/белковый вариант или напиток без сахара.",
+      ].join("\n");
+  }
 }
 
 export async function requestAiMealRecommendation(
@@ -119,7 +177,41 @@ export async function requestAiMealRecommendation(
     };
   }
 
-  const { totals, micros, waterMl, calorieGoal, waterGoalMl, healthGoal, settings } = ctx;
+  // Суммируем съеденное + уже запланированное на день
+  const plannedKcal = ctx.plannedEntries.reduce((s, p) => s + p.kcal, 0);
+  const plannedProtein = round1(
+    ctx.plannedEntries.reduce((s, p) => s + p.protein, 0)
+  );
+  const plannedFat = round1(ctx.plannedEntries.reduce((s, p) => s + p.fat, 0));
+  const plannedCarbs = round1(
+    ctx.plannedEntries.reduce((s, p) => s + p.carbs, 0)
+  );
+  const plannedWater = ctx.plannedEntries.reduce(
+    (s, p) => s + (p.waterMl ?? 0),
+    0
+  );
+  const plannedNa = ctx.plannedEntries.reduce(
+    (s, p) => s + (p.sodiumMg ?? 0),
+    0
+  );
+  const plannedK = ctx.plannedEntries.reduce(
+    (s, p) => s + (p.potassiumMg ?? 0),
+    0
+  );
+  const plannedSugar = round1(
+    ctx.plannedEntries.reduce((s, p) => s + (p.sugarG ?? 0), 0)
+  );
+
+  const effKcal = Math.round(ctx.totals.kcal + plannedKcal);
+  const effProtein = round1(ctx.totals.protein + plannedProtein);
+  const effFat = round1(ctx.totals.fat + plannedFat);
+  const effCarbs = round1(ctx.totals.carbs + plannedCarbs);
+  const effWater = Math.round(ctx.waterMl + plannedWater);
+  const effNa = Math.round(ctx.micros.sodiumMg + plannedNa);
+  const effK = Math.round(ctx.micros.potassiumMg + plannedK);
+  const effSugar = round1(ctx.micros.sugarG + plannedSugar);
+
+  const { calorieGoal, waterGoalMl, healthGoal, settings } = ctx;
   const naLimit = settings.dailySodiumLimitMg || 2300;
   const kGoal = settings.dailyPotassiumGoalMg || 3500;
   const sugarLimit = settings.dailySugarLimitG || 35;
@@ -130,20 +222,28 @@ export async function requestAiMealRecommendation(
   const now = new Date();
   const timeStr = `${pad2(now.getHours())}:${pad2(now.getMinutes())}`;
 
+  const remainingKcal = calorieGoal !== null ? calorieGoal - effKcal : null;
+
   const statusLines: string[] = [];
   if (healthGoal?.mode) {
-    statusLines.push(`Режим: ${HEALTH_GOAL_MODE_LABELS[healthGoal.mode]}. Время: ${timeStr}${isEvening ? ` (вечернее окно после ${eveningHour}:00)` : ""}.`);
-  } else {
-    statusLines.push(`Время: ${timeStr}${isEvening ? ` (вечернее окно после ${eveningHour}:00)` : ""}.`);
-  }
-
-  if (calorieGoal !== null) {
-    const diff = calorieGoal - totals.kcal;
     statusLines.push(
-      `Калории: ${totals.kcal} / ${calorieGoal} ккал (${diff >= 0 ? `осталось ${diff}` : `перебор +${Math.abs(diff)}`}).`
+      `Режим: ${HEALTH_GOAL_MODE_LABELS[healthGoal.mode]}. Время: ${timeStr}${isEvening ? ` (вечернее окно после ${eveningHour}:00)` : ""}.`
     );
   } else {
-    statusLines.push(`Калории за день: ${totals.kcal} ккал.`);
+    statusLines.push(
+      `Время: ${timeStr}${isEvening ? ` (вечернее окно после ${eveningHour}:00)` : ""}.`
+    );
+  }
+
+  const scopeNote =
+    ctx.plannedEntries.length > 0 ? " (съедено + уже в плане)" : "";
+
+  if (calorieGoal !== null && remainingKcal !== null) {
+    statusLines.push(
+      `Калории${scopeNote}: ${effKcal} / ${calorieGoal} ккал (${remainingKcal >= 0 ? `осталось ${remainingKcal}` : `перебор +${Math.abs(remainingKcal)}`}).`
+    );
+  } else {
+    statusLines.push(`Калории за день${scopeNote}: ${effKcal} ккал.`);
   }
 
   const macroParts: string[] = [];
@@ -152,39 +252,44 @@ export async function requestAiMealRecommendation(
   const cTarget = healthGoal?.targetCarbsG ?? null;
   macroParts.push(
     pTarget
-      ? `Белок ${totals.protein} / ≥${pTarget} г (добрать ${round1(Math.max(0, pTarget - totals.protein))} г)`
-      : `Белок ${totals.protein} г`
+      ? `Белок ${effProtein} / ≥${pTarget} г (добрать ${round1(Math.max(0, pTarget - effProtein))} г)`
+      : `Белок ${effProtein} г`
   );
   macroParts.push(
     fMax
-      ? `Жиры ${totals.fat} / ≤${fMax} г (запас ${round1(Math.max(0, fMax - totals.fat))} г)`
-      : `Жиры ${totals.fat} г`
+      ? `Жиры ${effFat} / ≤${fMax} г (запас ${round1(Math.max(0, fMax - effFat))} г)`
+      : `Жиры ${effFat} г`
   );
   macroParts.push(
-    cTarget
-      ? `Углеводы ${totals.carbs} / ~${cTarget} г`
-      : `Углеводы ${totals.carbs} г`
+    cTarget ? `Углеводы ${effCarbs} / ~${cTarget} г` : `Углеводы ${effCarbs} г`
   );
-  statusLines.push(`БЖУ: ${macroParts.join("; ")}.`);
+  statusLines.push(`БЖУ${scopeNote}: ${macroParts.join("; ")}.`);
 
   if (waterGoalMl !== null) {
-    const wLeft = Math.max(0, waterGoalMl - waterMl);
-    statusLines.push(`Вода: ${waterMl} / ${waterGoalMl} мл (недобор ${wLeft} мл).`);
+    const wLeft = Math.max(0, waterGoalMl - effWater);
+    statusLines.push(
+      `Вода${scopeNote}: ${effWater} / ${waterGoalMl} мл (недобор ${wLeft} мл).`
+    );
   }
 
-  const naLeft = naLimit - micros.sodiumMg;
-  const kLeft = Math.max(0, kGoal - micros.potassiumMg);
-  const sugLeft = round1(sugarLimit - micros.sugarG);
+  const naLeft = naLimit - effNa;
+  const kLeft = Math.max(0, kGoal - effK);
+  const sugLeft = round1(sugarLimit - effSugar);
   const kNaStr =
-    micros.sodiumMg >= 300
-      ? `, K/Na=${round1(micros.potassiumMg / micros.sodiumMg)} (цель ≥1.5)`
-      : "";
+    effNa >= 300 ? `, K/Na=${round1(effK / effNa)} (цель ≥1.5)` : "";
   statusLines.push(
-    `Электролиты и добавленный сахар: ` +
-      `Na ${micros.sodiumMg}/${naLimit} мг (${naLeft >= 0 ? `запас ${naLeft}` : `ПРЕВЫШЕН на ${Math.abs(naLeft)}`}), ` +
-      `K ${micros.potassiumMg}/${kGoal} мг (недобор ${kLeft}${kNaStr}), ` +
-      `добавленный сахар ${micros.sugarG}/${sugarLimit} г (${sugLeft >= 0 ? `запас ${sugLeft}` : `ПРЕВЫШЕН на ${Math.abs(sugLeft)}`}).`
+    `Электролиты и добавленный сахар${scopeNote}: ` +
+      `Na ${effNa}/${naLimit} мг (${naLeft >= 0 ? `запас ${naLeft}` : `ПРЕВЫШЕН на ${Math.abs(naLeft)}`}), ` +
+      `K ${effK}/${kGoal} мг (недобор ${kLeft}${kNaStr}), ` +
+      `добавленный сахар ${effSugar}/${sugarLimit} г (${sugLeft >= 0 ? `запас ${sugLeft}` : `ПРЕВЫШЕН на ${Math.abs(sugLeft)}`}).`
   );
+
+  if (ctx.plannedEntries.length > 0) {
+    const plannedNames = ctx.plannedEntries
+      .map((p) => `${p.name} ${p.grams}${p.unit ?? "г"}`)
+      .join(", ");
+    statusLines.push(`Уже в плане сегодня: ${plannedNames}.`);
+  }
 
   const inventoryLines = resolved.map(({ idx, pantryItem, food, maxGrams }) => {
     const unit = food.isFluid ? "мл" : "г";
@@ -202,16 +307,22 @@ export async function requestAiMealRecommendation(
     return `[${idx}] ${food.name} | есть: ${stockTxt} | на 100${unit}: ${food.kcalPer100}ккал Б${food.proteinPer100} Ж${food.fatPer100} У${food.carbsPer100}${microParts.length ? " " + microParts.join(" ") : ""}`;
   });
 
+  const scenarioGuidance = buildMealScenarioGuidance(
+    ctx.mealType,
+    calorieGoal,
+    remainingKcal
+  );
+
   const systemPrompt = [
-    "Ты подбираешь 1–2 лаконичных варианта приёма пищи или перекуса СТРОГО из списка продуктов дома, чтобы закрыть остаток дневной цели.",
+    "Ты подбираешь 1–2 лаконичных варианта приёма пищи СТРОГО из списка продуктов дома.",
+    scenarioGuidance,
     "Правила:",
     "1. Используй ТОЛЬКО номера [idx] из переданного списка «Дома». Не превышай доступный остаток (макс г/мл).",
-    "2. Закрывай остаток калорий и белка, не пробивая потолок жиров, лимит натрия и лимит добавленного сахара.",
-    "3. Если натрий уже у лимита/превышен или сейчас вечернее окно — избегай солёных и сладких позиций, делай упор на калий и чистый белок.",
-    "4. Если калории уже закрыты, а есть недобор по воде/калию — предложи лёгкий вариант (напиток без сахара, фрукт/овощ, творог).",
-    "5. Порции реалистичные, кратные 5–10 г/мл. В одном варианте 1–3 сочетаемых позиции.",
-    "6. Подбирай быстро и прикидочно, без долгих переборов — точные КБЖУ и электролиты плагин пересчитает сам.",
-    "7. Поле note — предельно кратко (до 8 слов, без воды), например: «Закроет белок и калий, минимум соли».",
+    "2. Соблюдай дневные лимиты: не пробивай потолок жиров, лимит натрия и лимит добавленного сахара.",
+    "3. Если натрий уже у лимита/превышен, или это ужин/вечернее окно — избегай солёного и сладкого, делай упор на калий и чистый белок.",
+    "4. Порции реалистичные, кратные 5–10 г/мл (для штучных — кратно весу 1 шт, если логично). В одном варианте 1–3 сочетаемых позиции.",
+    "5. Подбирай быстро и прикидочно, без долгих переборов — точные КБЖУ и электролиты плагин пересчитает сам.",
+    "6. Поле note — предельно кратко (до 8 слов, без воды), например: «Белок и калий, минимум соли».",
     "Верни СТРОГО один валидный JSON без markdown и пояснений:",
     '{"options":[{"note":"краткая причина","items":[{"idx":1,"grams":180}]}]}',
   ].join("\n");

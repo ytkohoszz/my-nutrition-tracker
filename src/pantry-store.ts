@@ -2,6 +2,7 @@ import { App, normalizePath } from "obsidian";
 import {
   FoodItem,
   PANTRY_FILE_PATH,
+  PantryDeduction,
   PantryFileData,
   PantryItem,
   makePantryId,
@@ -184,18 +185,18 @@ export class PantryStore {
   }
 
   /**
-   * Автосписание при логировании продукта в дневник.
-   * Возвращает true, если остаток изменился или позиция исчерпалась и была удалена.
+   * Списание продукта из наличия (при добавлении в план или дневник).
+   * Возвращает чек фактически списанного количества для точного возврата при отмене.
    */
   consumeByFood(
     foodId: string | undefined,
     foodName: string,
     consumedGrams: number,
     food?: FoodItem
-  ): boolean {
-    if (!Number.isFinite(consumedGrams) || consumedGrams <= 0) return false;
+  ): PantryDeduction | null {
+    if (!Number.isFinite(consumedGrams) || consumedGrams <= 0) return null;
     const item = this.findByFood(foodId, foodName);
-    if (!item || item.unlimited) return false;
+    if (!item || item.unlimited) return null;
 
     if (
       item.pieces !== undefined &&
@@ -203,13 +204,26 @@ export class PantryStore {
       item.grams !== undefined &&
       item.grams > 0
     ) {
-      const totalGrams = item.pieces * item.grams;
-      const nextTotal = round1(totalGrams - consumedGrams);
+      const pieceGrams = item.grams;
+      const totalGrams = item.pieces * pieceGrams;
+      const actualGrams = round1(Math.min(totalGrams, consumedGrams));
+      if (actualGrams <= 0) return null;
+
+      const receipt: PantryDeduction = {
+        foodId: item.foodId,
+        foodName: item.foodName,
+        grams: actualGrams,
+        unitMode: "pieces_grams",
+        pieceGrams,
+        pieces: round1(actualGrams / pieceGrams),
+      };
+
+      const nextTotal = round1(totalGrams - actualGrams);
       if (nextTotal <= 0.5) {
         this.removeItem(item.id);
-        return true;
+        return receipt;
       }
-      const nextPieces = round1(nextTotal / item.grams);
+      const nextPieces = round1(nextTotal / pieceGrams);
       if (item.pieces <= 1 || nextPieces < 0.95) {
         item.grams = nextTotal;
         delete item.pieces;
@@ -218,36 +232,150 @@ export class PantryStore {
       }
       item.updatedAt = Date.now();
       this.requestSave();
-      return true;
+      return receipt;
     }
 
     if (item.grams !== undefined && item.grams > 0) {
-      const nextGrams = round1(item.grams - consumedGrams);
+      const actualGrams = round1(Math.min(item.grams, consumedGrams));
+      if (actualGrams <= 0) return null;
+
+      const receipt: PantryDeduction = {
+        foodId: item.foodId,
+        foodName: item.foodName,
+        grams: actualGrams,
+        unitMode: "grams",
+      };
+
+      const nextGrams = round1(item.grams - actualGrams);
       if (nextGrams <= 0.5) {
         this.removeItem(item.id);
-        return true;
+        return receipt;
       }
       item.grams = nextGrams;
       item.updatedAt = Date.now();
       this.requestSave();
-      return true;
+      return receipt;
     }
 
     if (item.pieces !== undefined && item.pieces > 0) {
       const gramsPerPiece =
         food?.defaultGrams && food.defaultGrams > 0 ? food.defaultGrams : 100;
-      const nextPieces = round1(item.pieces - consumedGrams / gramsPerPiece);
+      const totalGrams = item.pieces * gramsPerPiece;
+      const actualGrams = round1(Math.min(totalGrams, consumedGrams));
+      const actualPieces = round1(
+        Math.min(item.pieces, actualGrams / gramsPerPiece)
+      );
+      if (actualPieces <= 0) return null;
+
+      const receipt: PantryDeduction = {
+        foodId: item.foodId,
+        foodName: item.foodName,
+        grams: actualGrams,
+        unitMode: "pieces",
+        pieceGrams: gramsPerPiece,
+        pieces: actualPieces,
+      };
+
+      const nextPieces = round1(item.pieces - actualPieces);
       if (nextPieces <= 0.05) {
         this.removeItem(item.id);
-        return true;
+        return receipt;
       }
       item.pieces = nextPieces;
       item.updatedAt = Date.now();
       this.requestSave();
+      return receipt;
+    }
+
+    return null;
+  }
+
+  /**
+   * Точный возврат ранее списанного объёма при удалении позиции из плана.
+   * Восстанавливает как частично списанные, так и полностью удалённые позиции.
+   */
+  restoreDeduction(deduction: PantryDeduction): boolean {
+    if (!deduction || !Number.isFinite(deduction.grams) || deduction.grams <= 0) {
+      return false;
+    }
+
+    const existing = this.findByFood(deduction.foodId, deduction.foodName);
+    if (existing) {
+      if (existing.unlimited) return false;
+
+      if (
+        existing.pieces !== undefined &&
+        existing.pieces > 0 &&
+        existing.grams !== undefined &&
+        existing.grams > 0
+      ) {
+        const nextTotal = existing.pieces * existing.grams + deduction.grams;
+        existing.pieces = round1(nextTotal / existing.grams);
+      } else if (existing.grams !== undefined && existing.grams > 0) {
+        const nextTotal = round1(existing.grams + deduction.grams);
+        if (
+          deduction.unitMode === "pieces_grams" &&
+          deduction.pieceGrams &&
+          deduction.pieceGrams > 0 &&
+          nextTotal >= deduction.pieceGrams - 0.5
+        ) {
+          existing.pieces = round1(nextTotal / deduction.pieceGrams);
+          existing.grams = deduction.pieceGrams;
+        } else {
+          existing.grams = nextTotal;
+        }
+      } else if (existing.pieces !== undefined && existing.pieces > 0) {
+        const addPieces =
+          deduction.pieces && deduction.pieces > 0
+            ? deduction.pieces
+            : deduction.pieceGrams && deduction.pieceGrams > 0
+              ? deduction.grams / deduction.pieceGrams
+              : 1;
+        existing.pieces = round1(existing.pieces + addPieces);
+      } else {
+        existing.grams = round1(deduction.grams);
+      }
+
+      existing.updatedAt = Date.now();
+      this.requestSave();
       return true;
     }
 
-    return false;
+    const created: PantryItem = {
+      id: makePantryId(),
+      foodId: deduction.foodId,
+      foodName: deduction.foodName,
+      updatedAt: Date.now(),
+    };
+
+    if (
+      deduction.unitMode === "pieces_grams" &&
+      deduction.pieceGrams &&
+      deduction.pieceGrams > 0
+    ) {
+      const restoredPieces = round1(deduction.grams / deduction.pieceGrams);
+      if (restoredPieces >= 0.95) {
+        created.pieces = restoredPieces;
+        created.grams = deduction.pieceGrams;
+      } else {
+        created.grams = round1(deduction.grams);
+      }
+    } else if (deduction.unitMode === "pieces") {
+      const restoredPieces = round1(
+        deduction.pieces && deduction.pieces > 0
+          ? deduction.pieces
+          : deduction.pieceGrams && deduction.pieceGrams > 0
+            ? deduction.grams / deduction.pieceGrams
+            : 1
+      );
+      created.pieces = restoredPieces;
+    } else {
+      created.grams = round1(deduction.grams);
+    }
+
+    this.items.push(created);
+    this.requestSave();
+    return true;
   }
 
   /** Оценка доступного веса/объёма (null = без лимита) */

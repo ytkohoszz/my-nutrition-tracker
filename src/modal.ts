@@ -40,7 +40,9 @@ import {
 import { analyzeDailyEdemaRisk, evaluatePortionRisk } from "./edema-advisor";
 import { requestAiFoodNutrition } from "./ai-nutrition";
 import {
+  AI_MEAL_TYPE_META,
   AiMealOption,
+  AiMealType,
   requestAiMealRecommendation,
 } from "./ai-meal-advisor";
 
@@ -113,6 +115,8 @@ export class NutritionTrackerModal extends Modal {
   private returnNewFoodToPantry = false;
 
   private isAiAdvising = false;
+  private aiMealLoadingType: AiMealType | null = null;
+  private aiMealType: AiMealType = "topup";
   private isApplyingAiOption = false;
   private aiMealOptions: AiMealOption[] | null = null;
   private aiMealModel = "";
@@ -1391,6 +1395,13 @@ private renderAdder(): void {
       this.isMutatingPlan = true;
       submitBtn.disabled = true;
       planBtn.disabled = true;
+      const pantryDeduction =
+        this.plugin.pantryStore.consumeByFood(
+          activeFood.id,
+          activeFood.name,
+          effAmount,
+          activeFood
+        ) ?? undefined;
       try {
         await addPlannedMeal(this.app, this.dateISO, {
           foodId: activeFood.id,
@@ -1405,13 +1416,18 @@ private renderAdder(): void {
           sodiumMg: calc.sodiumMg,
           potassiumMg: calc.potassiumMg,
           sugarG: calc.sugarG,
+          pantryDeduction,
         });
+        this.clearAiMealOptions();
         this.selectedFoodId = "";
         new Notice(
           `В плане: ${activeFood.name} (${effAmount} ${calc.unit})`
         );
         await this.refreshAll();
       } catch (err: unknown) {
+        if (pantryDeduction) {
+          this.plugin.pantryStore.restoreDeduction(pantryDeduction);
+        }
         new Notice(
           "Ошибка сохранения плана: " +
             (err instanceof Error ? err.message : String(err))
@@ -2285,12 +2301,14 @@ private renderAdder(): void {
             if (p.foodId) {
               this.plugin.foodStore.recordFoodUsage(p.foodId, p.grams);
             }
-            this.plugin.pantryStore.consumeByFood(
-              p.foodId,
-              p.name,
-              p.grams,
-              matchedFood
-            );
+            if (!p.pantryDeduction) {
+              this.plugin.pantryStore.consumeByFood(
+                p.foodId,
+                p.name,
+                p.grams,
+                matchedFood
+              );
+            }
             this.clearAiMealOptions();
             await removePlannedMeal(this.app, this.dateISO, p.id);
             new Notice(`Добавлено: ${p.name} (${p.grams} ${pUnit})`);
@@ -2308,7 +2326,12 @@ private renderAdder(): void {
 
         const delBtn = right.createEl("button", {
           cls: "my-nt-meal-del",
-          attr: { type: "button", title: "Убрать из плана" },
+          attr: {
+            type: "button",
+            title: p.pantryDeduction
+              ? "Убрать из плана и вернуть в «Дома»"
+              : "Убрать из плана",
+          },
         });
         setIcon(delBtn, "x");
         delBtn.onclick = async () => {
@@ -2317,6 +2340,10 @@ private renderAdder(): void {
           delBtn.disabled = true;
           try {
             await removePlannedMeal(this.app, this.dateISO, p.id);
+            if (p.pantryDeduction) {
+              this.plugin.pantryStore.restoreDeduction(p.pantryDeduction);
+            }
+            this.clearAiMealOptions();
             await this.refreshAll();
           } catch (err: unknown) {
             new Notice(
@@ -2506,6 +2533,7 @@ private renderAdder(): void {
       if (!raw) return;
       const parsed = JSON.parse(raw) as {
         dateISO?: string;
+        mealType?: AiMealType;
         model?: string;
         options?: AiMealOption[];
       };
@@ -2517,6 +2545,11 @@ private renderAdder(): void {
       ) {
         return;
       }
+      const validTypes: AiMealType[] = ["breakfast", "lunch", "dinner", "topup"];
+      this.aiMealType =
+        parsed.mealType && validTypes.includes(parsed.mealType)
+          ? parsed.mealType
+          : "topup";
       this.aiMealOptions = parsed.options;
       this.aiMealModel = typeof parsed.model === "string" ? parsed.model : "";
     } catch {
@@ -2534,6 +2567,7 @@ private renderAdder(): void {
         AI_MEAL_CACHE_KEY,
         JSON.stringify({
           dateISO: this.dateISO,
+          mealType: this.aiMealType,
           model: this.aiMealModel,
           options: this.aiMealOptions,
         })
@@ -2550,7 +2584,7 @@ private renderAdder(): void {
     this.saveAiMealCache();
   }
 
-  private async runAiMealAdvisor(): Promise<void> {
+  private async runAiMealAdvisor(mealType: AiMealType): Promise<void> {
     if (this.isAiAdvising) return;
     const activeGoalSnap = this.plugin.settings.syncWithHealthGoal
       ? this.plugin.healthGoal
@@ -2561,13 +2595,17 @@ private renderAdder(): void {
       typeof rawGoal === "number" && rawGoal > 0 ? Math.round(rawGoal) : null;
 
     this.isAiAdvising = true;
+    this.aiMealLoadingType = mealType;
+    this.aiMealType = mealType;
     this.aiMealError = "";
     this.renderPantry();
 
     const res = await requestAiMealRecommendation(this.app, {
+      mealType,
       totals: this.currentTotals,
       micros: this.currentMicros,
       waterMl: this.currentWaterTotals.waterMl,
+      plannedEntries: this.lastPlannedEntries,
       calorieGoal,
       waterGoalMl: this.getActiveWaterGoalMl(),
       healthGoal: activeGoalSnap,
@@ -2579,6 +2617,7 @@ private renderAdder(): void {
     });
 
     if (res.ok) {
+      this.aiMealType = mealType;
       this.aiMealOptions = res.options;
       this.aiMealModel = res.model;
       this.aiMealError = "";
@@ -2587,6 +2626,7 @@ private renderAdder(): void {
 
     if (this.closed) return;
     this.isAiAdvising = false;
+    this.aiMealLoadingType = null;
     if (!res.ok) {
       this.aiMealError = res.error;
       this.aiMealOptions = null;
@@ -2602,20 +2642,35 @@ private renderAdder(): void {
 
     try {
       for (const it of opt.items) {
-        await addPlannedMeal(this.app, this.dateISO, {
-          foodId: it.food.id,
-          name: it.food.name,
-          grams: it.grams,
-          unit: it.unit,
-          kcal: it.kcal,
-          protein: it.protein,
-          fat: it.fat,
-          carbs: it.carbs,
-          waterMl: it.waterMl > 0 ? it.waterMl : undefined,
-          sodiumMg: it.sodiumMg,
-          potassiumMg: it.potassiumMg,
-          sugarG: it.sugarG,
-        });
+        const pantryDeduction =
+          this.plugin.pantryStore.consumeByFood(
+            it.food.id,
+            it.food.name,
+            it.grams,
+            it.food
+          ) ?? undefined;
+        try {
+          await addPlannedMeal(this.app, this.dateISO, {
+            foodId: it.food.id,
+            name: it.food.name,
+            grams: it.grams,
+            unit: it.unit,
+            kcal: it.kcal,
+            protein: it.protein,
+            fat: it.fat,
+            carbs: it.carbs,
+            waterMl: it.waterMl > 0 ? it.waterMl : undefined,
+            sodiumMg: it.sodiumMg,
+            potassiumMg: it.potassiumMg,
+            sugarG: it.sugarG,
+            pantryDeduction,
+          });
+        } catch (innerErr) {
+          if (pantryDeduction) {
+            this.plugin.pantryStore.restoreDeduction(pantryDeduction);
+          }
+          throw innerErr;
+        }
       }
       this.clearAiMealOptions();
       new Notice(`В плане: ${opt.items.length} поз. (+${opt.kcal} ккал)`);
@@ -2643,25 +2698,7 @@ private renderAdder(): void {
       text: items.length > 0 ? `Дома · ${items.length}` : "Дома",
     });
 
-    const actions = head.createDiv("my-nt-pantry-actions");
-
-    const aiBtn = actions.createEl("button", {
-      cls: "my-nt-ai-advise-btn",
-      attr: {
-        type: "button",
-        title:
-          items.length > 0
-            ? "Подобрать приём пищи из продуктов дома под остаток цели и лимиты"
-            : "Сначала добавь продукты в наличие",
-      },
-    });
-    aiBtn.disabled = this.isAiAdvising || items.length === 0;
-    const aiIcon = aiBtn.createSpan("my-nt-btn-icon");
-    setIcon(aiIcon, this.isAiAdvising ? "loader" : "sparkles");
-    aiBtn.createSpan({ text: this.isAiAdvising ? "Думаю…" : "Что съесть" });
-    aiBtn.onclick = () => void this.runAiMealAdvisor();
-
-    const addBtn = actions.createEl("button", {
+    const addBtn = head.createEl("button", {
       cls:
         "my-nt-icon-btn my-nt-pantry-add-btn" +
         (this.isPantryFormOpen ? " is-active" : ""),
@@ -2675,6 +2712,60 @@ private renderAdder(): void {
       if (this.isPantryFormOpen) this.closePantryForm();
       else this.openPantryAddSearch();
     };
+
+    const mealButtons: Array<{
+      type: AiMealType;
+      label: string;
+      title: string;
+    }> = [
+      {
+        type: "breakfast",
+        label: "Завтрак",
+        title: "Подобрать завтрак из продуктов в наличии",
+      },
+      {
+        type: "lunch",
+        label: "Обед",
+        title: "Подобрать обед из продуктов в наличии",
+      },
+      {
+        type: "dinner",
+        label: "Ужин",
+        title: "Подобрать ужин с учётом баланса соли и калия",
+      },
+      {
+        type: "topup",
+        label: "Что съесть",
+        title: "Подобрать добор оставшихся калорий и нутриентов",
+      },
+    ];
+
+    const mealBar = this.pantryEl.createDiv("my-nt-ai-meal-bar");
+    for (const mb of mealButtons) {
+      const isLoadingThis = this.aiMealLoadingType === mb.type;
+      const isActive =
+        !this.isAiAdvising &&
+        Boolean(this.aiMealOptions?.length) &&
+        this.aiMealType === mb.type;
+      const btn = mealBar.createEl("button", {
+        cls:
+          `my-nt-ai-meal-btn is-${mb.type}` +
+          (isActive ? " is-active" : "") +
+          (isLoadingThis ? " is-loading" : ""),
+        attr: {
+          type: "button",
+          title:
+            items.length > 0 ? mb.title : "Сначала добавь продукты в наличие",
+        },
+      });
+      btn.disabled = this.isAiAdvising || items.length === 0;
+      if (isLoadingThis) {
+        const spin = btn.createSpan("my-nt-btn-icon");
+        setIcon(spin, "loader");
+      }
+      btn.createSpan({ text: isLoadingThis ? "…" : mb.label });
+      btn.onclick = () => void this.runAiMealAdvisor(mb.type);
+    }
 
     // Блок ошибки или рекомендаций ИИ
     if (this.aiMealError) {
@@ -2690,11 +2781,13 @@ private renderAdder(): void {
         this.renderPantry();
       };
     } else if (this.aiMealOptions && this.aiMealOptions.length > 0) {
-      const recWrap = this.pantryEl.createDiv("my-nt-ai-recs");
+      const recWrap = this.pantryEl.createDiv(
+        `my-nt-ai-recs is-${this.aiMealType}`
+      );
       const recHead = recWrap.createDiv("my-nt-ai-recs-head");
       const recTitle = recHead.createSpan({
         cls: "my-nt-ai-recs-title",
-        text: "Варианты под остаток",
+        text: AI_MEAL_TYPE_META[this.aiMealType].headerTitle,
         attr: this.aiMealModel ? { title: `Модель: ${this.aiMealModel}` } : {},
       });
       void recTitle;
@@ -2706,7 +2799,7 @@ private renderAdder(): void {
       });
       refreshBtn.disabled = this.isAiAdvising || this.isApplyingAiOption;
       setIcon(refreshBtn, "refresh-cw");
-      refreshBtn.onclick = () => void this.runAiMealAdvisor();
+      refreshBtn.onclick = () => void this.runAiMealAdvisor(this.aiMealType);
 
       const closeRec = recTools.createEl("button", {
         cls: "my-nt-meal-del",

@@ -68,6 +68,20 @@ export interface DailyWaterSummary {
 
 export type FoodUnit = "г" | "мл";
 
+export type PantryDeductionUnitMode = "grams" | "pieces" | "pieces_grams";
+
+export interface PantryDeduction {
+  foodId: string;
+  foodName: string;
+  /** Фактически списанный объём в г/мл */
+  grams: number;
+  unitMode: PantryDeductionUnitMode;
+  /** Вес/объём 1 штуки на момент списания */
+  pieceGrams?: number;
+  /** Списанное число штук (для режимов pieces / pieces_grams) */
+  pieces?: number;
+}
+
 export interface PlannedMealEntry {
   id: string;
   foodId?: string;
@@ -82,6 +96,7 @@ export interface PlannedMealEntry {
   sodiumMg?: number;
   potassiumMg?: number;
   sugarG?: number;
+  pantryDeduction?: PantryDeduction;
 }
 
 export interface NutritionPlanFileData {

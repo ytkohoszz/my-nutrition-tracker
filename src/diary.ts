@@ -15,6 +15,8 @@ import {
   NUTRITION_SECTION_HEADING,
   NutritionPlanFileData,
   NutritionPluginSettings,
+  PantryDeduction,
+  PantryDeductionUnitMode,
   PlannedMealEntry,
   makePlanId,
 } from "./types";
@@ -787,6 +789,35 @@ export function formatFluidMarkdownLine(entry: {
   return `- ${entry.timeStr} · ${entry.name} · ${Math.round(entry.volumeMl)} мл · = ${Math.round(entry.waterMl)} мл воды`;
 }
 
+function sanitizePantryDeduction(raw: unknown): PantryDeduction | undefined {
+  if (!raw || typeof raw !== "object") return undefined;
+  const r = raw as Record<string, unknown>;
+  const foodId = typeof r.foodId === "string" ? r.foodId.trim() : "";
+  const foodName = typeof r.foodName === "string" ? r.foodName.trim() : "";
+  const grams = Number(r.grams);
+  if ((!foodId && !foodName) || !Number.isFinite(grams) || grams <= 0) {
+    return undefined;
+  }
+  const unitMode: PantryDeductionUnitMode =
+    r.unitMode === "pieces" || r.unitMode === "pieces_grams"
+      ? r.unitMode
+      : "grams";
+  const pieceGramsRaw = Number(r.pieceGrams);
+  const piecesRaw = Number(r.pieces);
+  return {
+    foodId,
+    foodName,
+    grams: round1(grams),
+    unitMode,
+    ...(Number.isFinite(pieceGramsRaw) && pieceGramsRaw > 0
+      ? { pieceGrams: round1(pieceGramsRaw) }
+      : {}),
+    ...(Number.isFinite(piecesRaw) && piecesRaw > 0
+      ? { pieces: round1(piecesRaw) }
+      : {}),
+  };
+}
+
 function sanitizePlannedMeal(raw: unknown): PlannedMealEntry | null {
   if (!raw || typeof raw !== "object") return null;
   const r = raw as Record<string, unknown>;
@@ -807,6 +838,7 @@ function sanitizePlannedMeal(raw: unknown): PlannedMealEntry | null {
   const potassiumMg = optPos(r.potassiumMg);
   const sugarG = optPos(r.sugarG);
   const unit: FoodUnit | undefined = r.unit === "мл" ? "мл" : r.unit === "г" ? "г" : undefined;
+  const pantryDeduction = sanitizePantryDeduction(r.pantryDeduction);
 
   return {
     id: typeof r.id === "string" && r.id.trim() ? r.id.trim() : makePlanId(),
@@ -822,6 +854,7 @@ function sanitizePlannedMeal(raw: unknown): PlannedMealEntry | null {
     ...(sodiumMg !== undefined ? { sodiumMg: Math.round(sodiumMg) } : {}),
     ...(potassiumMg !== undefined ? { potassiumMg: Math.round(potassiumMg) } : {}),
     ...(sugarG !== undefined ? { sugarG: round1(sugarG) } : {}),
+    ...(pantryDeduction ? { pantryDeduction } : {}),
   };
 }
 
@@ -927,6 +960,9 @@ export async function addPlannedMeal(
         : {}),
       ...(typeof meal.sugarG === "number"
         ? { sugarG: round1(meal.sugarG) }
+        : {}),
+      ...(meal.pantryDeduction
+        ? { pantryDeduction: { ...meal.pantryDeduction } }
         : {}),
     };
     const current = data.byDate[dateISO] ?? [];

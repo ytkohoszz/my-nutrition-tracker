@@ -2577,34 +2577,59 @@ body.is-phone .my-nt-water-chip {
   flex-shrink: 0;
 }
 
-.my-nt-pantry-actions {
-  display: inline-flex;
-  align-items: center;
+.my-nt-ai-meal-bar {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 6px;
+  flex-shrink: 0;
 }
 
-.my-nt-modal button.my-nt-ai-advise-btn {
+.my-nt-modal button.my-nt-ai-meal-btn {
+  --meal-accent: var(--color-purple, #8b8dff);
+  width: 100% !important;
   height: 30px !important;
   min-height: 30px !important;
-  padding: 0 10px !important;
-  border-radius: var(--pill-radius, var(--radius-l, 18px)) !important;
-  font-size: 0.75rem !important;
+  padding: 0 6px !important;
+  border-radius: var(--radius-s, 8px) !important;
+  font-size: 0.74rem !important;
   font-weight: var(--font-semibold, 600) !important;
-  background: color-mix(in oklab, var(--color-purple, #8b8dff) 15%, var(--background-primary)) !important;
-  color: var(--color-base-100, var(--text-normal)) !important;
-  box-shadow: inset 0 0 0 0.5px color-mix(in oklab, var(--color-purple, #8b8dff) 46%, transparent) !important;
+  background: color-mix(in oklab, var(--meal-accent) 13%, var(--background-primary)) !important;
+  color: color-mix(in oklab, var(--meal-accent) 78%, var(--color-base-100, var(--text-normal))) !important;
+  box-shadow: inset 0 0 0 0.5px color-mix(in oklab, var(--meal-accent) 42%, transparent) !important;
   display: inline-flex !important;
   align-items: center !important;
-  gap: 5px !important;
+  justify-content: center !important;
+  gap: 4px !important;
   white-space: nowrap;
 }
 
-.my-nt-modal button.my-nt-ai-advise-btn .my-nt-btn-icon {
-  color: var(--color-purple, #8b8dff);
+.my-nt-modal button.my-nt-ai-meal-btn:hover {
+  background: color-mix(in oklab, var(--meal-accent) 22%, var(--background-primary)) !important;
 }
 
-.my-nt-modal button.my-nt-ai-advise-btn:hover {
-  background: color-mix(in oklab, var(--color-purple, #8b8dff) 24%, var(--background-primary)) !important;
+.my-nt-modal button.my-nt-ai-meal-btn.is-active {
+  background: color-mix(in oklab, var(--meal-accent) 24%, var(--background-primary)) !important;
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--meal-accent) 72%, transparent) !important;
+}
+
+.my-nt-modal button.my-nt-ai-meal-btn.is-breakfast,
+.my-nt-ai-recs.is-breakfast {
+  --meal-accent: var(--color-green, #4aab80);
+}
+
+.my-nt-modal button.my-nt-ai-meal-btn.is-lunch,
+.my-nt-ai-recs.is-lunch {
+  --meal-accent: var(--color-orange, #e5a158);
+}
+
+.my-nt-modal button.my-nt-ai-meal-btn.is-dinner,
+.my-nt-ai-recs.is-dinner {
+  --meal-accent: var(--color-blue, #599ed6);
+}
+
+.my-nt-modal button.my-nt-ai-meal-btn.is-topup,
+.my-nt-ai-recs.is-topup {
+  --meal-accent: var(--color-purple, #8b8dff);
 }
 
 .my-nt-modal button.my-nt-pantry-add-btn {
@@ -2831,13 +2856,14 @@ body.is-phone .my-nt-water-chip {
 }
 
 .my-nt-ai-recs {
+  --meal-accent: var(--color-purple, #8b8dff);
   display: flex;
   flex-direction: column;
   gap: 7px;
   padding: 10px 11px;
   border-radius: var(--radius-sm, 10px);
-  background: color-mix(in oklab, var(--color-purple, #8b8dff) 6%, var(--background-primary));
-  box-shadow: inset 0 0 0 0.5px color-mix(in oklab, var(--color-purple, #8b8dff) 36%, transparent);
+  background: color-mix(in oklab, var(--meal-accent) 6%, var(--background-primary));
+  box-shadow: inset 0 0 0 0.5px color-mix(in oklab, var(--meal-accent) 38%, transparent);
   flex-shrink: 0;
 }
 
@@ -2851,7 +2877,7 @@ body.is-phone .my-nt-water-chip {
 .my-nt-ai-recs-title {
   font-size: 0.74rem;
   font-weight: var(--font-semibold, 600);
-  color: var(--color-purple, #8b8dff);
+  color: var(--meal-accent);
 }
 
 .my-nt-ai-recs-tools {
@@ -2929,12 +2955,16 @@ body.is-phone .my-nt-water-chip {
 }
 
 /* Тач и телефон для блока «Дома» */
-body.is-mobile .my-nt-modal button.my-nt-ai-advise-btn,
-body.is-tablet .my-nt-modal button.my-nt-ai-advise-btn,
+body.is-mobile .my-nt-modal button.my-nt-ai-meal-btn,
+body.is-tablet .my-nt-modal button.my-nt-ai-meal-btn,
 body.is-mobile .my-nt-modal button.my-nt-pantry-add-btn,
 body.is-tablet .my-nt-modal button.my-nt-pantry-add-btn {
   height: 36px !important;
   min-height: 36px !important;
+}
+
+body.is-phone .my-nt-ai-meal-bar {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
 body.is-mobile .my-nt-modal button.my-nt-pantry-add-btn,
