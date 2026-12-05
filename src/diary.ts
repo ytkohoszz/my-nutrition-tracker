@@ -661,7 +661,7 @@ export async function appendMealToDiary(
     sugarG?: number;
   },
   healthGoal: HealthGoalSnapshot | null = null
-): Promise<void> {
+): Promise<string> {
   const file = await getOrCreateDiaryFile(app, settings, dateISO);
   const newLine = formatMealMarkdownLine({
     timeStr: currentTimeHHMM(),
@@ -704,6 +704,8 @@ export async function appendMealToDiary(
       return patchFrontmatterScalars(withMeal, updates, eol);
     });
   });
+
+  return newLine;
 }
 
 function findWaterSectionBounds(lines: string[]): {

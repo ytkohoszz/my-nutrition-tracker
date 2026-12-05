@@ -1332,7 +1332,7 @@ private renderAdder(): void {
       submitBtn.disabled = true;
       planBtn.disabled = true;
       try {
-        await appendMealToDiary(
+        const writtenLine = await appendMealToDiary(
           this.app,
           this.plugin.settings,
           this.dateISO,
@@ -1352,12 +1352,19 @@ private renderAdder(): void {
           this.plugin.settings.syncWithHealthGoal ? this.plugin.healthGoal : null
         );
         this.plugin.foodStore.recordFoodUsage(activeFood.id, effAmount);
-        this.plugin.pantryStore.consumeByFood(
+        const deduction = this.plugin.pantryStore.consumeByFood(
           activeFood.id,
           activeFood.name,
           effAmount,
           activeFood
         );
+        if (deduction) {
+          this.plugin.pantryStore.recordLoggedDeduction(
+            this.dateISO,
+            writtenLine,
+            deduction
+          );
+        }
         this.clearAiMealOptions();
         this.selectedFoodId = "";
         const noticeTail =
@@ -2274,7 +2281,7 @@ private renderAdder(): void {
           this.isMutatingPlan = true;
           confirmBtn.disabled = true;
           try {
-            await appendMealToDiary(
+            const writtenLine = await appendMealToDiary(
               this.app,
               this.plugin.settings,
               this.dateISO,
@@ -2301,12 +2308,19 @@ private renderAdder(): void {
             if (p.foodId) {
               this.plugin.foodStore.recordFoodUsage(p.foodId, p.grams);
             }
-            if (!p.pantryDeduction) {
+            const deduction =
+              p.pantryDeduction ??
               this.plugin.pantryStore.consumeByFood(
                 p.foodId,
                 p.name,
                 p.grams,
                 matchedFood
+              );
+            if (deduction) {
+              this.plugin.pantryStore.recordLoggedDeduction(
+                this.dateISO,
+                writtenLine,
+                deduction
               );
             }
             this.clearAiMealOptions();
@@ -2420,6 +2434,15 @@ private renderAdder(): void {
               : null,
             e.rawLine
           );
+          const loggedReceipt = this.plugin.pantryStore.popLoggedDeduction(
+            this.dateISO,
+            e.rawLine,
+            e.name,
+            e.grams
+          );
+          if (loggedReceipt) {
+            this.plugin.pantryStore.restoreDeduction(loggedReceipt);
+          }
           this.clearAiMealOptions();
           await this.refreshAll();
         } finally {

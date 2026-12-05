@@ -1,8 +1,10 @@
 import { App, normalizePath } from "obsidian";
 import {
   FoodItem,
+  LoggedPantryDeduction,
   PANTRY_FILE_PATH,
   PantryDeduction,
+  PantryDeductionUnitMode,
   PantryFileData,
   PantryItem,
   makePantryId,
@@ -49,6 +51,48 @@ function sanitizePantryItem(raw: unknown): PantryItem | null {
   };
 }
 
+const DEDUCTION_TTL_MS = 14 * 24 * 60 * 60 * 1000;
+
+function sanitizeLoggedDeduction(raw: unknown): LoggedPantryDeduction | null {
+  if (!raw || typeof raw !== "object") return null;
+  const r = raw as Record<string, unknown>;
+  const dateISO = typeof r.dateISO === "string" ? r.dateISO.trim() : "";
+  const rawLine = typeof r.rawLine === "string" ? r.rawLine.trim() : "";
+  const dRaw = r.deduction as Record<string, unknown> | undefined;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(dateISO) || !rawLine || !dRaw || typeof dRaw !== "object") {
+    return null;
+  }
+  const foodId = typeof dRaw.foodId === "string" ? dRaw.foodId.trim() : "";
+  const foodName = typeof dRaw.foodName === "string" ? dRaw.foodName.trim() : "";
+  const grams = parsePositive(dRaw.grams);
+  if ((!foodId && !foodName) || grams === undefined) return null;
+
+  const unitMode: PantryDeductionUnitMode =
+    dRaw.unitMode === "pieces" || dRaw.unitMode === "pieces_grams"
+      ? dRaw.unitMode
+      : "grams";
+  const pieceGrams = parsePositive(dRaw.pieceGrams);
+  const pieces = parsePositive(dRaw.pieces);
+  const createdAt =
+    typeof r.createdAt === "number" && Number.isFinite(r.createdAt)
+      ? Math.round(r.createdAt)
+      : Date.now();
+
+  return {
+    dateISO,
+    rawLine,
+    deduction: {
+      foodId,
+      foodName,
+      grams,
+      unitMode,
+      ...(pieceGrams !== undefined ? { pieceGrams } : {}),
+      ...(pieces !== undefined ? { pieces } : {}),
+    },
+    createdAt,
+  };
+}
+
 export interface PantryUpsertDraft {
   id?: string;
   foodId: string;
@@ -62,6 +106,7 @@ export class PantryStore {
   private app: App;
   private filePath: string;
   private items: PantryItem[] = [];
+  private loggedDeductions: LoggedPantryDeduction[] = [];
   private saveTimer: number | null = null;
   private writeQueue: Promise<void> = Promise.resolve();
 
@@ -76,6 +121,7 @@ export class PantryStore {
     try {
       if (!(await adapter.exists(this.filePath))) {
         this.items = [];
+        this.loggedDeductions = [];
         return;
       }
       const raw = (await adapter.read(this.filePath)).replace(/^\uFEFF/, "");
@@ -84,6 +130,17 @@ export class PantryStore {
         this.items = parsed.items
           .map(sanitizePantryItem)
           .filter((x): x is PantryItem => x !== null);
+      }
+      if (parsed && Array.isArray(parsed.loggedDeductions)) {
+        const cutoff = Date.now() - DEDUCTION_TTL_MS;
+        this.loggedDeductions = parsed.loggedDeductions
+          .map(sanitizeLoggedDeduction)
+          .filter(
+            (x): x is LoggedPantryDeduction =>
+              x !== null && x.createdAt >= cutoff
+          );
+      } else {
+        this.loggedDeductions = [];
       }
     } catch {
       // оставляем текущее состояние в памяти
@@ -420,6 +477,67 @@ export class PantryStore {
     return "—";
   }
 
+  recordLoggedDeduction(
+    dateISO: string,
+    rawLine: string,
+    deduction: PantryDeduction
+  ): void {
+    const cleanLine = rawLine.trim();
+    if (!dateISO || !cleanLine) return;
+    const cutoff = Date.now() - DEDUCTION_TTL_MS;
+    this.loggedDeductions = this.loggedDeductions.filter(
+      (d) => d.createdAt >= cutoff
+    );
+    this.loggedDeductions.push({
+      dateISO,
+      rawLine: cleanLine,
+      deduction: { ...deduction },
+      createdAt: Date.now(),
+    });
+    this.requestSave();
+  }
+
+  popLoggedDeduction(
+    dateISO: string,
+    rawLine: string | undefined,
+    foodName: string,
+    grams: number
+  ): PantryDeduction | null {
+    const cleanLine = rawLine?.trim() ?? "";
+    let matchIdx = -1;
+
+    if (cleanLine) {
+      for (let i = this.loggedDeductions.length - 1; i >= 0; i--) {
+        const entry = this.loggedDeductions[i];
+        if (entry && entry.dateISO === dateISO && entry.rawLine === cleanLine) {
+          matchIdx = i;
+          break;
+        }
+      }
+    }
+
+    if (matchIdx === -1) {
+      const cleanName = foodName.trim().toLowerCase();
+      for (let i = this.loggedDeductions.length - 1; i >= 0; i--) {
+        const entry = this.loggedDeductions[i];
+        if (
+          entry &&
+          entry.dateISO === dateISO &&
+          entry.deduction.foodName.trim().toLowerCase() === cleanName &&
+          entry.deduction.grams <= grams + 0.5
+        ) {
+          matchIdx = i;
+          break;
+        }
+      }
+    }
+
+    if (matchIdx === -1) return null;
+    const [removed] = this.loggedDeductions.splice(matchIdx, 1);
+    this.requestSave();
+    return removed ? removed.deduction : null;
+  }
+
   requestSave(): void {
     if (this.saveTimer !== null) window.clearTimeout(this.saveTimer);
     this.saveTimer = window.setTimeout(() => {
@@ -429,9 +547,21 @@ export class PantryStore {
   }
 
   async saveNow(): Promise<void> {
+    const cutoff = Date.now() - DEDUCTION_TTL_MS;
+    this.loggedDeductions = this.loggedDeductions.filter(
+      (d) => d.createdAt >= cutoff
+    );
     const payload: PantryFileData = {
       version: 1,
       items: this.items.map((i) => ({ ...i })),
+      ...(this.loggedDeductions.length > 0
+        ? {
+            loggedDeductions: this.loggedDeductions.map((d) => ({
+              ...d,
+              deduction: { ...d.deduction },
+            })),
+          }
+        : {}),
     };
     const jsonText = JSON.stringify(payload, null, 2);
     const targetPath = this.filePath;

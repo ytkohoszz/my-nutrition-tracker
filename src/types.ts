@@ -126,9 +126,17 @@ export interface PantryItem {
   updatedAt: number;
 }
 
+export interface LoggedPantryDeduction {
+  dateISO: string;
+  rawLine: string;
+  deduction: PantryDeduction;
+  createdAt: number;
+}
+
 export interface PantryFileData {
   version: number;
   items: PantryItem[];
+  loggedDeductions?: LoggedPantryDeduction[];
 }
 
 export function makePantryId(): string {
