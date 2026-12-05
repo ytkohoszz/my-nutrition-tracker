@@ -54,6 +54,10 @@ import {
   getPantryStockStatus,
 } from "./consumption-stats";
 import { estimateItemCostRub } from "./shopping-store";
+import {
+  requestAiCartReview,
+  requestAiShoppingPrices,
+} from "./ai-shopping";
 
 export type NutritionModalTab = "diary" | "shopping";
 
@@ -136,6 +140,15 @@ export class NutritionTrackerModal extends Modal {
   private purchasePriceDraft = "";
   private isCartSearchOpen = false;
   private cartSearchQuery = "";
+  private isAiPricing = false;
+  private isAiReviewingCart = false;
+  private aiCartError = "";
+  private aiCartReview: {
+    sig: string;
+    verdict: "ok" | "warn";
+    lines: string[];
+    model: string;
+  } | null = null;
 
   private isAiAdvising = false;
   private aiMealLoadingType: AiMealType | null = null;
@@ -3526,6 +3539,52 @@ private renderShoppingTab(): void {
       this.renderShoppingTab();
     };
 
+    const unpricedFoods: FoodItem[] = [];
+    const seenUnpriced = new Set<string>();
+    for (const item of items) {
+      const f = resolveFood(item.foodId, item.foodName);
+      if (f && (!f.priceRub || f.priceRub <= 0) && !seenUnpriced.has(f.id)) {
+        seenUnpriced.add(f.id);
+        unpricedFoods.push(f);
+      }
+    }
+
+    const cartSig = items
+      .map((i) => `${i.foodId ?? i.foodName}:${i.grams}`)
+      .join("|");
+
+    if (unpricedFoods.length > 0) {
+      const priceBtn = actions.createEl("button", {
+        cls: "my-nt-cart-ai-btn",
+        attr: {
+          type: "button",
+          title: `Оценить цены у ${unpricedFoods.length} поз. через ИИ (ручные цены не трогаются)`,
+        },
+      });
+      priceBtn.disabled = this.isAiPricing || this.isAiReviewingCart;
+      const pIcon = priceBtn.createSpan("my-nt-btn-icon");
+      setIcon(pIcon, this.isAiPricing ? "loader" : "sparkles");
+      priceBtn.createSpan({ text: this.isAiPricing ? "…" : "~₽" });
+      priceBtn.onclick = () => void this.runAiShoppingPrices(unpricedFoods);
+    }
+
+    if (items.length > 0) {
+      const reviewBtn = actions.createEl("button", {
+        cls:
+          "my-nt-icon-btn my-nt-cart-ai-icon-btn" +
+          (this.aiCartReview && this.aiCartReview.sig === cartSig
+            ? " is-active"
+            : ""),
+        attr: {
+          type: "button",
+          title: "Проверить баланс корзины на неделю (ИИ)",
+        },
+      });
+      reviewBtn.disabled = this.isAiReviewingCart || this.isAiPricing;
+      setIcon(reviewBtn, this.isAiReviewingCart ? "loader" : "shield-check");
+      reviewBtn.onclick = () => void this.runAiCartReview(cartSig);
+    }
+
     const addBtn = actions.createEl("button", {
       cls:
         "my-nt-icon-btn my-nt-pantry-add-btn" +
@@ -3541,6 +3600,58 @@ private renderShoppingTab(): void {
       this.cartSearchQuery = "";
       this.renderShoppingTab();
     };
+
+    // Ошибка или разбор корзины от ИИ
+    if (this.aiCartError) {
+      const errBox = card.createDiv("my-nt-ai-rec-err");
+      errBox.createSpan({ text: this.aiCartError });
+      const closeErr = errBox.createEl("button", {
+        cls: "my-nt-meal-del",
+        attr: { type: "button", title: "Скрыть" },
+      });
+      setIcon(closeErr, "x");
+      closeErr.onclick = () => {
+        this.aiCartError = "";
+        this.renderShoppingTab();
+      };
+    } else if (this.aiCartReview && this.aiCartReview.sig === cartSig) {
+      const rev = this.aiCartReview;
+      const box = card.createDiv(`my-nt-cart-ai-box is-${rev.verdict}`);
+      const rHead = box.createDiv("my-nt-cart-ai-head");
+      const status = rHead.createSpan({
+        cls: "my-nt-cart-ai-status",
+        attr: rev.model ? { title: `Модель: ${rev.model}` } : {},
+      });
+      const stIcon = status.createSpan("my-nt-btn-icon");
+      setIcon(stIcon, rev.verdict === "warn" ? "alert-triangle" : "check-circle");
+      status.createSpan({
+        text: rev.verdict === "warn" ? "Есть перекос" : "Корзина ок",
+      });
+
+      const tools = rHead.createDiv("my-nt-ai-recs-tools");
+      const retryBtn = tools.createEl("button", {
+        cls: "my-nt-meal-del",
+        attr: { type: "button", title: "Перепроверить" },
+      });
+      retryBtn.disabled = this.isAiReviewingCart;
+      setIcon(retryBtn, "refresh-cw");
+      retryBtn.onclick = () => void this.runAiCartReview(cartSig);
+
+      const closeBtn = tools.createEl("button", {
+        cls: "my-nt-meal-del",
+        attr: { type: "button", title: "Скрыть" },
+      });
+      setIcon(closeBtn, "x");
+      closeBtn.onclick = () => {
+        this.aiCartReview = null;
+        this.renderShoppingTab();
+      };
+
+      const linesEl = box.createDiv("my-nt-cart-ai-lines");
+      for (const line of rev.lines) {
+        linesEl.createDiv({ text: line });
+      }
+    }
 
     // Поиск для ручного добавления в покупки
     if (this.isCartSearchOpen) {
@@ -3721,6 +3832,84 @@ private renderShoppingTab(): void {
         this.renderShoppingTab();
       };
     }
+  }
+
+  private async runAiShoppingPrices(foods: FoodItem[]): Promise<void> {
+    if (this.isAiPricing || foods.length === 0) return;
+    this.isAiPricing = true;
+    this.aiCartError = "";
+    this.renderShoppingTab();
+
+    const res = await requestAiShoppingPrices(this.app, foods);
+    if (this.closed) return;
+    this.isAiPricing = false;
+
+    if (!res.ok) {
+      this.aiCartError = res.error;
+      this.renderShoppingTab();
+      return;
+    }
+
+    let updated = 0;
+    for (const est of res.estimates) {
+      const existing = this.plugin.foodStore.findById(est.foodId);
+      if (!existing || (existing.priceRub && existing.priceRub > 0)) continue;
+      this.plugin.foodStore.updateFoodPurchaseMeta(existing.id, {
+        packGrams: existing.packGrams ?? est.packGrams,
+        priceRub: est.priceRub,
+        priceSource: "ai",
+      });
+      updated++;
+    }
+
+    new Notice(
+      updated > 0
+        ? `Оценено цен (~₽): ${updated}`
+        : "Новых цен для обновления нет."
+    );
+    this.renderShoppingTab();
+  }
+
+  private async runAiCartReview(cartSig: string): Promise<void> {
+    if (this.isAiReviewingCart) return;
+    const activeGoalSnap = this.plugin.settings.syncWithHealthGoal
+      ? this.plugin.healthGoal
+      : null;
+    const rawGoal =
+      activeGoalSnap?.targetCalories ?? this.plugin.settings.dailyCalorieGoal;
+    const calorieGoal =
+      typeof rawGoal === "number" && rawGoal > 0 ? Math.round(rawGoal) : null;
+
+    this.isAiReviewingCart = true;
+    this.aiCartError = "";
+    this.renderShoppingTab();
+
+    const res = await requestAiCartReview(this.app, {
+      horizonDays: this.plugin.shoppingStore.getHorizonDays(),
+      items: this.plugin.shoppingStore.getAllItems(),
+      foodStore: this.plugin.foodStore,
+      pantryStore: this.plugin.pantryStore,
+      calorieGoal,
+      healthGoal: activeGoalSnap,
+      settings: this.plugin.settings,
+    });
+
+    if (this.closed) return;
+    this.isAiReviewingCart = false;
+
+    if (!res.ok) {
+      this.aiCartError = res.error;
+      this.aiCartReview = null;
+    } else {
+      this.aiCartReview = {
+        sig: cartSig,
+        verdict: res.verdict,
+        lines: res.lines,
+        model: res.model,
+      };
+      this.aiCartError = "";
+    }
+    this.renderShoppingTab();
   }
 
   private renderConsumptionTable(card: HTMLElement): void {
