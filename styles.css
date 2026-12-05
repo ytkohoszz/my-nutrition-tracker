@@ -79,6 +79,7 @@
 .my-nt-adder-card,
 .my-nt-log-card,
 .my-nt-pantry-card,
+.my-nt-cart-card,
 .my-nt-consumption-card {
   padding: 16px 18px;
   border-radius: calc(var(--radius-ml, 14px) + 2px);
@@ -1997,18 +1998,23 @@
   .my-nt-modal.is-tab-shopping .my-nt-shopping-view {
     grid-column: 1 / -1;
     grid-row: 2 / 4;
-    align-self: stretch;
+    display: grid !important;
+    grid-template-columns: minmax(0, 0.92fr) minmax(0, 1.18fr);
+    align-items: stretch;
+    gap: 14px;
     height: 100%;
     min-height: 0;
     overflow: hidden;
   }
 
+  .my-nt-cart-card,
   .my-nt-consumption-card {
-    flex: 1 1 auto;
+    height: 100%;
     min-height: 0;
     overflow: hidden;
   }
 
+  .my-nt-cart-list,
   .my-nt-cons-list {
     flex: 1 1 auto;
     min-height: 0;
@@ -3176,9 +3182,9 @@ body.is-phone .my-nt-modal button.my-nt-ai-rec-apply {
 .my-nt-cons-cols,
 .my-nt-cons-row {
   display: grid;
-  grid-template-columns: minmax(0, 1.8fr) auto 86px 96px 58px;
+  grid-template-columns: minmax(0, 1.45fr) auto 66px 76px 46px 26px;
   align-items: center;
-  gap: 10px;
+  gap: 7px;
 }
 
 .my-nt-cons-cols {
@@ -3364,9 +3370,329 @@ body.is-tablet .my-nt-modal button.my-nt-cons-meta-btn {
   min-height: 30px !important;
 }
 
+/* ---------- Корзина покупок ---------- */
+.my-nt-cart-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--trans-faint-20, var(--background-modifier-border));
+  flex-shrink: 0;
+}
+
+.my-nt-cart-head-left {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.my-nt-cart-pill {
+  padding: 2px 8px;
+  border-radius: var(--pill-radius, var(--radius-l, 18px));
+  font-size: 0.72rem;
+  font-weight: var(--font-semibold, 600);
+  font-variant-numeric: tabular-nums;
+  background: var(--background-primary);
+  color: var(--icon-color, var(--text-muted));
+  box-shadow: inset 0 0 0 0.5px var(--trans-faint-25, var(--background-modifier-border));
+}
+
+.my-nt-cart-pill.is-budget {
+  color: var(--color-base-100, var(--text-normal));
+}
+
+.my-nt-cart-pill.is-ok {
+  color: var(--color-green, #4aab80);
+  background: color-mix(in oklab, var(--color-green, #4aab80) 13%, transparent);
+  box-shadow: none;
+}
+
+.my-nt-cart-pill.is-mid {
+  color: var(--color-orange, #e5a158);
+  background: color-mix(in oklab, var(--color-orange, #e5a158) 13%, transparent);
+  box-shadow: none;
+}
+
+.my-nt-cart-pill.is-low {
+  color: color-mix(in oklab, var(--color-red, #d85b57) 84%, var(--text-normal));
+  background: color-mix(in oklab, var(--color-red, #d85b57) 13%, transparent);
+  box-shadow: none;
+}
+
+.my-nt-cart-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.my-nt-modal button.my-nt-cart-build-btn {
+  height: 30px !important;
+  min-height: 30px !important;
+  padding: 0 10px !important;
+  border-radius: var(--pill-radius, var(--radius-l, 18px)) !important;
+  font-size: 0.75rem !important;
+  font-weight: var(--font-semibold, 600) !important;
+  background: color-mix(in oklab, var(--interactive-accent) 14%, var(--background-primary)) !important;
+  color: var(--color-base-100, var(--text-normal)) !important;
+  box-shadow: inset 0 0 0 0.5px color-mix(in oklab, var(--interactive-accent) 45%, transparent) !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 5px !important;
+  white-space: nowrap;
+}
+
+.my-nt-modal button.my-nt-cart-build-btn .my-nt-btn-icon {
+  color: var(--color-accent-1, var(--interactive-accent));
+}
+
+.my-nt-modal button.my-nt-cart-build-btn:hover {
+  background: color-mix(in oklab, var(--interactive-accent) 22%, var(--background-primary)) !important;
+}
+
+.my-nt-cart-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.my-nt-cart-row {
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr) auto 52px 24px;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 2px;
+  border-bottom: 1px solid var(--trans-faint-20, var(--background-modifier-border));
+}
+
+.my-nt-cart-row:last-child {
+  border-bottom: none;
+}
+
+.my-nt-cart-row.is-checked .my-nt-cart-name {
+  text-decoration: line-through;
+  color: var(--text-faint);
+}
+
+.my-nt-cart-row.is-checked .my-nt-cart-qty,
+.my-nt-cart-row.is-checked .my-nt-cart-price {
+  opacity: 0.45;
+}
+
+.my-nt-modal button.my-nt-cart-check {
+  width: 20px !important;
+  min-width: 20px !important;
+  height: 20px !important;
+  min-height: 20px !important;
+  padding: 0 !important;
+  border-radius: 6px !important;
+  background: var(--background-primary) !important;
+  box-shadow: inset 0 0 0 1px var(--trans-faint-30, var(--background-modifier-border)) !important;
+  color: #fff !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+}
+
+.my-nt-modal button.my-nt-cart-check.is-checked {
+  background: var(--color-green, #4aab80) !important;
+  box-shadow: none !important;
+}
+
+.my-nt-modal button.my-nt-cart-check svg.svg-icon {
+  width: 13px !important;
+  height: 13px !important;
+  min-width: 13px !important;
+  min-height: 13px !important;
+}
+
+.my-nt-cart-name {
+  font-size: 0.84rem;
+  font-weight: var(--font-semi-medium, 500);
+  color: var(--color-base-100, var(--text-normal));
+  line-height: 1.28;
+  overflow-wrap: anywhere;
+}
+
+.my-nt-cart-stepper {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border-radius: var(--pill-radius, var(--radius-l, 18px));
+  background: var(--background-primary);
+  box-shadow: inset 0 0 0 0.5px var(--trans-faint-25, var(--background-modifier-border));
+}
+
+.my-nt-modal button.my-nt-cart-step-btn {
+  width: 20px !important;
+  min-width: 20px !important;
+  height: 20px !important;
+  min-height: 20px !important;
+  padding: 0 !important;
+  border-radius: 999px !important;
+  background: transparent !important;
+  color: var(--icon-color, var(--text-muted)) !important;
+  font-size: 0.84rem !important;
+  font-weight: var(--font-semibold, 600) !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+}
+
+.my-nt-modal button.my-nt-cart-step-btn:hover {
+  background: var(--background-modifier-hover) !important;
+  color: var(--color-base-100, var(--text-normal)) !important;
+}
+
+.my-nt-cart-qty {
+  padding: 0 5px;
+  font-size: 0.72rem;
+  font-weight: var(--font-semibold, 600);
+  font-variant-numeric: tabular-nums;
+  color: var(--color-base-100, var(--text-normal));
+  white-space: nowrap;
+}
+
+.my-nt-cart-price {
+  text-align: right;
+  font-size: 0.76rem;
+  font-weight: var(--font-semibold, 600);
+  font-variant-numeric: tabular-nums;
+  color: var(--icon-color, var(--text-muted));
+  white-space: nowrap;
+}
+
+.my-nt-cart-price.is-empty {
+  color: var(--text-faint);
+}
+
+.my-nt-cart-foot {
+  padding-top: 10px;
+  border-top: 1px solid var(--trans-faint-20, var(--background-modifier-border));
+  flex-shrink: 0;
+}
+
+.my-nt-modal button.my-nt-cart-move-btn {
+  width: 100% !important;
+  height: 36px !important;
+  min-height: 36px !important;
+  border-radius: var(--radius-s, 8px) !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 6px !important;
+  font-size: 0.82rem !important;
+}
+
+.my-nt-modal button.my-nt-cons-add-btn {
+  width: 24px !important;
+  min-width: 24px !important;
+  height: 24px !important;
+  min-height: 24px !important;
+  padding: 0 !important;
+  border-radius: 999px !important;
+  background: var(--background-primary) !important;
+  color: var(--icon-color, var(--text-muted)) !important;
+  box-shadow: inset 0 0 0 0.5px var(--trans-faint-25, var(--background-modifier-border)) !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+}
+
+.my-nt-modal button.my-nt-cons-add-btn:hover {
+  color: var(--color-base-100, var(--text-normal)) !important;
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--interactive-accent) 55%, transparent) !important;
+}
+
+.my-nt-modal button.my-nt-cons-add-btn.is-in-cart {
+  color: var(--color-green, #4aab80) !important;
+  background: color-mix(in oklab, var(--color-green, #4aab80) 14%, var(--background-primary)) !important;
+  box-shadow: inset 0 0 0 0.5px color-mix(in oklab, var(--color-green, #4aab80) 45%, transparent) !important;
+}
+
+.my-nt-modal button.my-nt-cons-add-btn svg.svg-icon {
+  width: 13px !important;
+  height: 13px !important;
+  min-width: 13px !important;
+  min-height: 13px !important;
+}
+
+body.is-mobile .my-nt-modal button.my-nt-cart-build-btn,
+body.is-tablet .my-nt-modal button.my-nt-cart-build-btn {
+  height: 36px !important;
+  min-height: 36px !important;
+}
+
+body.is-mobile .my-nt-modal button.my-nt-cart-check,
+body.is-tablet .my-nt-modal button.my-nt-cart-check {
+  width: 26px !important;
+  min-width: 26px !important;
+  height: 26px !important;
+  min-height: 26px !important;
+}
+
+body.is-mobile .my-nt-modal button.my-nt-cart-step-btn,
+body.is-tablet .my-nt-modal button.my-nt-cart-step-btn {
+  width: 28px !important;
+  min-width: 28px !important;
+  height: 28px !important;
+  min-height: 28px !important;
+}
+
+body.is-mobile .my-nt-modal button.my-nt-cons-add-btn,
+body.is-tablet .my-nt-modal button.my-nt-cons-add-btn {
+  width: 30px !important;
+  min-width: 30px !important;
+  height: 30px !important;
+  min-height: 30px !important;
+}
+
+body.is-phone .my-nt-cart-card,
 body.is-phone .my-nt-consumption-card {
   padding: 12px 13px;
   gap: 10px;
+}
+
+body.is-phone .my-nt-cart-row {
+  grid-template-columns: 28px minmax(0, 1fr) auto auto;
+  grid-template-rows: auto auto;
+  gap: 6px 8px;
+  padding: 10px 2px;
+}
+
+body.is-phone .my-nt-cart-check {
+  grid-column: 1;
+  grid-row: 1;
+}
+
+body.is-phone .my-nt-cart-name {
+  grid-column: 2 / 4;
+  grid-row: 1;
+}
+
+body.is-phone .my-nt-cart-row .my-nt-meal-del {
+  grid-column: 4;
+  grid-row: 1;
+  justify-self: end;
+}
+
+body.is-phone .my-nt-cart-stepper {
+  grid-column: 2;
+  grid-row: 2;
+  justify-self: start;
+}
+
+body.is-phone .my-nt-cart-price {
+  grid-column: 3 / 5;
+  grid-row: 2;
+  justify-self: end;
+}
+
+body.is-phone .my-nt-modal button.my-nt-cart-move-btn {
+  height: 44px !important;
+  min-height: 44px !important;
 }
 
 body.is-phone .my-nt-top-row {
@@ -3379,19 +3705,19 @@ body.is-phone .my-nt-cons-cols {
 }
 
 body.is-phone .my-nt-cons-row {
-  grid-template-columns: minmax(0, 1fr) auto auto;
+  grid-template-columns: minmax(0, 1fr) auto auto auto;
   grid-template-rows: auto auto;
-  gap: 5px 8px;
+  gap: 6px 8px;
   padding: 9px 2px;
 }
 
 body.is-phone .my-nt-cons-name-col {
-  grid-column: 1 / 3;
+  grid-column: 1 / 4;
   grid-row: 1;
 }
 
 body.is-phone .my-nt-cons-days {
-  grid-column: 3;
+  grid-column: 4;
   grid-row: 1;
 }
 
@@ -3417,6 +3743,12 @@ body.is-phone .my-nt-cons-stock {
 body.is-phone .my-nt-cons-meta-col {
   grid-column: 3;
   grid-row: 2;
+}
+
+body.is-phone .my-nt-cons-add-btn {
+  grid-column: 4;
+  grid-row: 2;
+  justify-self: end;
 }
 
 body.is-phone .my-nt-cons-editor {

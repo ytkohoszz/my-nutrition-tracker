@@ -477,6 +477,76 @@ export class PantryStore {
     return "—";
   }
 
+  /** Пополнение запаса при переносе купленного из списка покупок */
+  addPurchasedStock(params: {
+    foodId?: string;
+    foodName: string;
+    grams: number;
+    packs?: number;
+    packGrams?: number;
+    food?: FoodItem;
+  }): boolean {
+    const addedGrams = round1(params.grams);
+    if (!Number.isFinite(addedGrams) || addedGrams <= 0) return false;
+    const cleanName = params.foodName.replace(/\s+/g, " ").trim();
+    if (!cleanName) return false;
+
+    const existing = this.findByFood(params.foodId, cleanName);
+    if (existing) {
+      if (existing.unlimited) return false;
+
+      if (
+        existing.pieces !== undefined &&
+        existing.pieces > 0 &&
+        existing.grams !== undefined &&
+        existing.grams > 0
+      ) {
+        const nextTotal = existing.pieces * existing.grams + addedGrams;
+        existing.pieces = round1(nextTotal / existing.grams);
+      } else if (existing.grams !== undefined && existing.grams > 0) {
+        existing.grams = round1(existing.grams + addedGrams);
+      } else if (existing.pieces !== undefined && existing.pieces > 0) {
+        const perPiece =
+          params.food?.defaultGrams && params.food.defaultGrams > 0
+            ? params.food.defaultGrams
+            : params.packGrams && params.packGrams > 0
+              ? params.packGrams
+              : 100;
+        existing.pieces = round1(existing.pieces + addedGrams / perPiece);
+      } else {
+        existing.grams = addedGrams;
+      }
+
+      if (params.foodId && !existing.foodId) existing.foodId = params.foodId;
+      existing.updatedAt = Date.now();
+      this.requestSave();
+      return true;
+    }
+
+    const created: PantryItem = {
+      id: makePantryId(),
+      foodId: params.foodId ?? "",
+      foodName: cleanName,
+      updatedAt: Date.now(),
+    };
+
+    if (
+      params.packs &&
+      params.packs > 0 &&
+      params.packGrams &&
+      params.packGrams > 0
+    ) {
+      created.pieces = Math.round(params.packs);
+      created.grams = Math.round(params.packGrams);
+    } else {
+      created.grams = addedGrams;
+    }
+
+    this.items.push(created);
+    this.requestSave();
+    return true;
+  }
+
   recordLoggedDeduction(
     dateISO: string,
     rawLine: string,

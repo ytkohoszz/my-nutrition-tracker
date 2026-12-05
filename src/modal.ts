@@ -13,6 +13,7 @@ import {
   PANTRY_FILE_PATH,
   PantryItem,
   PlannedMealEntry,
+  SHOPPING_LIST_FILE_PATH,
   calculatePortionNutrition,
   inferFoodQuality,
 } from "./types";
@@ -52,6 +53,7 @@ import {
   computeConsumptionReport,
   getPantryStockStatus,
 } from "./consumption-stats";
+import { estimateItemCostRub } from "./shopping-store";
 
 export type NutritionModalTab = "diary" | "shopping";
 
@@ -132,6 +134,8 @@ export class NutritionTrackerModal extends Modal {
   private editingPurchaseFoodId: string | null = null;
   private purchasePackDraft = "";
   private purchasePriceDraft = "";
+  private isCartSearchOpen = false;
+  private cartSearchQuery = "";
 
   private isAiAdvising = false;
   private aiMealLoadingType: AiMealType | null = null;
@@ -245,6 +249,16 @@ export class NutritionTrackerModal extends Modal {
             if (!this.closed) {
               this.renderPantry();
               if (this.activeTab === "shopping") this.renderShoppingTab();
+            }
+          });
+        }
+        return;
+      }
+      if (file.path === SHOPPING_LIST_FILE_PATH) {
+        if (!this.isCartSearchOpen) {
+          void this.plugin.shoppingStore.load().then(() => {
+            if (!this.closed && this.activeTab === "shopping") {
+              this.renderShoppingTab();
             }
           });
         }
@@ -3370,10 +3384,346 @@ private renderAdder(): void {
     }
   }
 
-  private renderShoppingTab(): void {
+private renderShoppingTab(): void {
     this.shoppingEl.empty();
 
-    const card = this.shoppingEl.createDiv("my-nt-consumption-card");
+    const cartCard = this.shoppingEl.createDiv("my-nt-cart-card");
+    const consCard = this.shoppingEl.createDiv("my-nt-consumption-card");
+
+    this.renderShoppingCart(cartCard);
+    this.renderConsumptionTable(consCard);
+  }
+
+  private renderShoppingCart(card: HTMLElement): void {
+    const items = this.plugin.shoppingStore.getAllItems();
+    const allFoods = this.plugin.foodStore.getAllFoods();
+    const horizon = this.plugin.shoppingStore.getHorizonDays();
+
+    const resolveFood = (foodId?: string, foodName?: string): FoodItem | undefined => {
+      if (foodId) {
+        const byId = this.plugin.foodStore.findById(foodId);
+        if (byId) return byId;
+      }
+      const clean = (foodName ?? "").trim().toLowerCase();
+      return clean
+        ? allFoods.find((f) => f.name.trim().toLowerCase() === clean)
+        : undefined;
+    };
+
+    // Подсчёт бюджета и покрытия недельного калоража (Дома + Корзина)
+    let totalRub = 0;
+    let pricedCount = 0;
+    let hasApproxPrice = false;
+    let cartKcal = 0;
+    let checkedCount = 0;
+
+    for (const item of items) {
+      if (item.checked) checkedCount++;
+      const food = resolveFood(item.foodId, item.foodName);
+      if (food) {
+        cartKcal += (item.grams / 100) * food.kcalPer100;
+        const cost = estimateItemCostRub(item, food);
+        if (cost) {
+          totalRub += cost.rub;
+          pricedCount++;
+          if (cost.approx) hasApproxPrice = true;
+        }
+      }
+    }
+
+    let homeKcal = 0;
+    for (const p of this.plugin.pantryStore.getAllItems()) {
+      if (p.unlimited) continue;
+      const food = resolveFood(p.foodId, p.foodName);
+      if (!food) continue;
+      const effG = this.plugin.pantryStore.getEffectiveGrams(p, food);
+      if (effG && effG > 0) {
+        homeKcal += (effG / 100) * food.kcalPer100;
+      }
+    }
+
+    const activeGoalSnap = this.plugin.settings.syncWithHealthGoal
+      ? this.plugin.healthGoal
+      : null;
+    const rawDailyGoal =
+      activeGoalSnap?.targetCalories ?? this.plugin.settings.dailyCalorieGoal;
+    const weeklyGoalKcal =
+      typeof rawDailyGoal === "number" && rawDailyGoal > 0
+        ? Math.round(rawDailyGoal * horizon)
+        : null;
+    const combinedKcal = Math.round(homeKcal + cartKcal);
+    const coveragePct =
+      weeklyGoalKcal && weeklyGoalKcal > 0
+        ? Math.round((combinedKcal / weeklyGoalKcal) * 100)
+        : null;
+
+    // Шапка корзины
+    const head = card.createDiv("my-nt-cart-head");
+    const headLeft = head.createDiv("my-nt-cart-head-left");
+    headLeft.createSpan({
+      cls: "my-nt-section-title",
+      text: items.length > 0 ? `Покупки · ${items.length}` : "Покупки",
+    });
+
+    if (pricedCount > 0) {
+      const approxPrefix = hasApproxPrice || pricedCount < items.length ? "~" : "";
+      headLeft.createSpan({
+        cls: "my-nt-cart-pill is-budget",
+        text: `${approxPrefix}${Math.round(totalRub).toLocaleString("ru-RU")} ₽`,
+        attr: {
+          title:
+            pricedCount < items.length
+              ? `Цены указаны у ${pricedCount} из ${items.length} поз.`
+              : `Итого по ${items.length} поз.`,
+        },
+      });
+    }
+
+    if (coveragePct !== null) {
+      const covCls =
+        coveragePct >= 85
+          ? "is-ok"
+          : coveragePct >= 55
+            ? "is-mid"
+            : "is-low";
+      headLeft.createSpan({
+        cls: `my-nt-cart-pill ${covCls}`,
+        text: `${coveragePct}%`,
+        attr: {
+          title: `Покрытие ${horizon} дн.: дома ${Math.round(homeKcal).toLocaleString("ru-RU")} + покупки ${Math.round(cartKcal).toLocaleString("ru-RU")} = ${combinedKcal.toLocaleString("ru-RU")} / ${weeklyGoalKcal?.toLocaleString("ru-RU")} ккал`,
+        },
+      });
+    }
+
+    const actions = head.createDiv("my-nt-cart-actions");
+
+    const buildBtn = actions.createEl("button", {
+      cls: "my-nt-cart-build-btn",
+      attr: {
+        type: "button",
+        title: `Собрать дефицит регулярных продуктов на ${horizon} дн.`,
+      },
+    });
+    buildBtn.disabled =
+      this.isLoadingConsumption ||
+      !this.consumptionReport ||
+      this.consumptionReport.validDays === 0;
+    const buildIcon = buildBtn.createSpan("my-nt-btn-icon");
+    setIcon(buildIcon, "wand-2");
+    buildBtn.createSpan({ text: "Собрать" });
+    buildBtn.onclick = () => {
+      if (!this.consumptionReport) return;
+      const added = this.plugin.shoppingStore.rebuildFromConsumption({
+        report: this.consumptionReport,
+        foodStore: this.plugin.foodStore,
+        pantryStore: this.plugin.pantryStore,
+      });
+      new Notice(
+        added > 0
+          ? `Собрано позиций: ${added}`
+          : "Дефицита по регулярным продуктам нет."
+      );
+      this.renderShoppingTab();
+    };
+
+    const addBtn = actions.createEl("button", {
+      cls:
+        "my-nt-icon-btn my-nt-pantry-add-btn" +
+        (this.isCartSearchOpen ? " is-active" : ""),
+      attr: {
+        type: "button",
+        title: this.isCartSearchOpen ? "Закрыть" : "Добавить продукт в покупки",
+      },
+    });
+    setIcon(addBtn, this.isCartSearchOpen ? "x" : "plus");
+    addBtn.onclick = () => {
+      this.isCartSearchOpen = !this.isCartSearchOpen;
+      this.cartSearchQuery = "";
+      this.renderShoppingTab();
+    };
+
+    // Поиск для ручного добавления в покупки
+    if (this.isCartSearchOpen) {
+      const searchBox = card.createDiv("my-nt-pantry-form");
+      const inp = searchBox.createEl("input", {
+        cls: "my-nt-field-input my-nt-pantry-search",
+        attr: {
+          type: "search",
+          placeholder: "Добавить продукт в покупки…",
+          value: this.cartSearchQuery,
+        },
+      });
+      const suggest = searchBox.createDiv("my-nt-pantry-suggest");
+
+      const renderMatches = () => {
+        suggest.empty();
+        const matches = this.plugin.foodStore
+          .getSortedFoods(this.cartSearchQuery)
+          .slice(0, 6);
+        for (const f of matches) {
+          const btn = suggest.createEl("button", {
+            cls: "my-nt-pantry-pick-btn",
+            attr: { type: "button" },
+          });
+          btn.createSpan({ cls: "my-nt-pantry-pick-name", text: f.name });
+          const unit = f.isFluid ? "мл" : "г";
+          const metaParts: string[] = [];
+          if (f.packGrams) metaParts.push(`${f.packGrams} ${unit}`);
+          if (f.priceRub) metaParts.push(`${Math.round(f.priceRub)} ₽`);
+          btn.createSpan({
+            cls: "my-nt-pantry-pick-meta",
+            text: metaParts.join(" · ") || `${f.kcalPer100} ккал`,
+          });
+          btn.onclick = () => {
+            this.plugin.shoppingStore.addOrIncrement({
+              food: f,
+              foodName: f.name,
+            });
+            this.isCartSearchOpen = false;
+            this.cartSearchQuery = "";
+            this.renderShoppingTab();
+          };
+        }
+      };
+
+      inp.oninput = () => {
+        this.cartSearchQuery = inp.value;
+        renderMatches();
+      };
+      inp.onkeydown = (e: KeyboardEvent) => {
+        if (e.key === "Enter") {
+          const first = this.plugin.foodStore.getSortedFoods(
+            this.cartSearchQuery
+          )[0];
+          if (first) {
+            e.preventDefault();
+            this.plugin.shoppingStore.addOrIncrement({
+              food: first,
+              foodName: first.name,
+            });
+            this.isCartSearchOpen = false;
+            this.cartSearchQuery = "";
+            this.renderShoppingTab();
+          }
+        }
+      };
+
+      renderMatches();
+      window.setTimeout(() => inp.focus(), 10);
+    }
+
+    // Список покупок
+    if (items.length === 0) {
+      if (!this.isCartSearchOpen) {
+        card.createDiv({
+          cls: "my-nt-empty",
+          text: "Нажми «Собрать» или +",
+        });
+      }
+      return;
+    }
+
+    const listEl = card.createDiv("my-nt-cart-list");
+    for (const item of items) {
+      const food = resolveFood(item.foodId, item.foodName);
+      const cost = estimateItemCostRub(item, food);
+
+      const row = listEl.createDiv(
+        "my-nt-cart-row" + (item.checked ? " is-checked" : "")
+      );
+
+      const checkBtn = row.createEl("button", {
+        cls: "my-nt-cart-check" + (item.checked ? " is-checked" : ""),
+        attr: {
+          type: "button",
+          "aria-pressed": String(item.checked),
+          title: item.checked ? "Снять отметку" : "Отметить купленным",
+        },
+      });
+      if (item.checked) setIcon(checkBtn, "check");
+      checkBtn.onclick = () => {
+        this.plugin.shoppingStore.toggleChecked(item.id);
+        this.renderShoppingTab();
+      };
+
+      row.createSpan({
+        cls: "my-nt-cart-name",
+        text: food?.name ?? item.foodName,
+      });
+
+      const qtyCtrl = row.createDiv("my-nt-cart-stepper");
+      const minusBtn = qtyCtrl.createEl("button", {
+        cls: "my-nt-cart-step-btn",
+        text: "−",
+        attr: { type: "button" },
+      });
+      minusBtn.onclick = () => {
+        this.plugin.shoppingStore.stepItem(item.id, -1, food);
+        this.renderShoppingTab();
+      };
+
+      qtyCtrl.createSpan({
+        cls: "my-nt-cart-qty",
+        text: this.plugin.shoppingStore.formatAmount(item, food),
+      });
+
+      const plusBtn = qtyCtrl.createEl("button", {
+        cls: "my-nt-cart-step-btn",
+        text: "+",
+        attr: { type: "button" },
+      });
+      plusBtn.onclick = () => {
+        this.plugin.shoppingStore.stepItem(item.id, 1, food);
+        this.renderShoppingTab();
+      };
+
+      row.createSpan({
+        cls: "my-nt-cart-price" + (!cost ? " is-empty" : ""),
+        text: cost ? `${cost.approx ? "~" : ""}${cost.rub} ₽` : "—",
+      });
+
+      const delBtn = row.createEl("button", {
+        cls: "my-nt-meal-del",
+        attr: { type: "button", title: "Убрать из покупок" },
+      });
+      setIcon(delBtn, "x");
+      delBtn.onclick = () => {
+        this.plugin.shoppingStore.removeItem(item.id);
+        this.renderShoppingTab();
+      };
+    }
+
+    // Кнопка переноса купленного в «Дома»
+    if (checkedCount > 0) {
+      const foot = card.createDiv("my-nt-cart-foot");
+      const moveBtn = foot.createEl("button", {
+        cls: "mod-cta my-nt-btn my-nt-cart-move-btn",
+        attr: { type: "button" },
+      });
+      const moveIcon = moveBtn.createSpan("my-nt-btn-icon");
+      setIcon(moveIcon, "package-plus");
+      moveBtn.createSpan({ text: `В «Дома» · ${checkedCount}` });
+      moveBtn.onclick = () => {
+        const bought = this.plugin.shoppingStore.removeChecked();
+        for (const b of bought) {
+          const food = resolveFood(b.foodId, b.foodName);
+          this.plugin.pantryStore.addPurchasedStock({
+            foodId: food?.id ?? b.foodId,
+            foodName: food?.name ?? b.foodName,
+            grams: b.grams,
+            packs: b.packs,
+            packGrams: b.packGrams,
+            food,
+          });
+        }
+        new Notice(`Перенесено в «Дома»: ${bought.length}`);
+        this.renderPantry();
+        this.renderShoppingTab();
+      };
+    }
+  }
+
+  private renderConsumptionTable(card: HTMLElement): void {
     const report = this.consumptionReport;
 
     const head = card.createDiv("my-nt-cons-head");
@@ -3387,7 +3737,9 @@ private renderAdder(): void {
       headLeft.createSpan({
         cls: "my-nt-cons-meta-pill",
         text: `${report.validDays} дн.`,
-        attr: { title: `Рассчитано по ${report.validDays} полным дням за ${report.windowDays} дн.` },
+        attr: {
+          title: `Рассчитано по ${report.validDays} полным дням за ${report.windowDays} дн.`,
+        },
       });
     }
 
@@ -3441,7 +3793,7 @@ private renderAdder(): void {
     if (!report || report.items.length === 0) {
       card.createDiv({
         cls: "my-nt-empty",
-        text: "Нет завершённых дней за последние 28 дней.",
+        text: "Нет завершённых дней за 28 дней.",
       });
       return;
     }
@@ -3461,9 +3813,7 @@ private renderAdder(): void {
       .map((stat) => {
         const food =
           (stat.foodId ? this.plugin.foodStore.findById(stat.foodId) : undefined) ??
-          allFoods.find(
-            (f) => f.name.trim().toLowerCase() === stat.key
-          );
+          allFoods.find((f) => f.name.trim().toLowerCase() === stat.key);
         const pantryItem = this.plugin.pantryStore.findByFood(
           food?.id ?? stat.foodId,
           food?.name ?? stat.name
@@ -3499,9 +3849,12 @@ private renderAdder(): void {
 
     enriched.sort((a, b) => {
       if (this.consumptionSort === "stock") {
-        const dA = a.unlimited ? 9999 : (a.daysLeft ?? 9998);
-        const dB = b.unlimited ? 9999 : (b.daysLeft ?? 9998);
-        if (dA !== dB) return dA - dB;
+        const hasA = a.unlimited || (a.currentGrams !== null && a.currentGrams > 0);
+        const hasB = b.unlimited || (b.currentGrams !== null && b.currentGrams > 0);
+        if (hasA !== hasB) return hasA ? -1 : 1;
+        const dA = a.unlimited ? 99999 : (a.daysLeft ?? 0);
+        const dB = b.unlimited ? 99999 : (b.daysLeft ?? 0);
+        if (dA !== dB) return dB - dA;
         return b.stat.weeklyGrams - a.stat.weeklyGrams;
       }
       return b.stat.weeklyGrams - a.stat.weeklyGrams;
@@ -3518,9 +3871,10 @@ private renderAdder(): void {
     const colHead = card.createDiv("my-nt-cons-cols");
     colHead.createSpan({ text: "Продукт" });
     colHead.createSpan({ cls: "is-right", text: "Упак. · ₽" });
-    colHead.createSpan({ cls: "is-right", text: "В неделю" });
+    colHead.createSpan({ cls: "is-right", text: "Нед." });
     colHead.createSpan({ cls: "is-right", text: "Дома" });
     colHead.createSpan({ cls: "is-right", text: "Запас" });
+    colHead.createSpan({ text: "" });
 
     const listEl = card.createDiv("my-nt-cons-list");
     const fmtInt = (n: number) => Math.round(n).toLocaleString("ru-RU");
@@ -3543,7 +3897,9 @@ private renderAdder(): void {
       nameCol.createSpan({
         cls: "my-nt-cons-days-meta",
         text: `${r.stat.daysEaten}/${report.validDays}`,
-        attr: { title: `Дней в рационе: ${r.stat.daysEaten} из ${report.validDays}` },
+        attr: {
+          title: `Дней в рационе: ${r.stat.daysEaten} из ${report.validDays}`,
+        },
       });
 
       // 2. Упаковка / цена
@@ -3616,6 +3972,34 @@ private renderAdder(): void {
         else daysCls += " is-ok";
       }
       row.createSpan({ cls: daysCls, text: daysText });
+
+      // 6. Быстро добавить в покупки
+      const inCart = this.plugin.shoppingStore.findByFood(
+        r.food?.id ?? r.stat.foodId,
+        r.food?.name ?? r.stat.name
+      );
+      const pushBtn = row.createEl("button", {
+        cls: "my-nt-cons-add-btn" + (inCart ? " is-in-cart" : ""),
+        attr: {
+          type: "button",
+          title: inCart ? "Добавить ещё в покупки" : "Добавить в покупки",
+        },
+      });
+      setIcon(pushBtn, "plus");
+      pushBtn.onclick = () => {
+        const deficit =
+          r.currentGrams !== null
+            ? Math.max(0, r.stat.weeklyGrams - r.currentGrams)
+            : r.stat.weeklyGrams;
+        this.plugin.shoppingStore.addOrIncrement({
+          food: r.food,
+          foodId: r.food?.id ?? r.stat.foodId,
+          foodName: r.food?.name ?? r.stat.name,
+          unit,
+          grams: inCart ? undefined : deficit >= 15 ? deficit : r.stat.weeklyGrams,
+        });
+        this.renderShoppingTab();
+      };
 
       // Инлайн-редактор упаковки и цены
       if (r.food && this.editingPurchaseFoodId === r.food.id) {

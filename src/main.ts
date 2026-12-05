@@ -7,6 +7,7 @@ import {
 import { loadHealthGoalSnapshot } from "./diary";
 import { FoodCatalogStore } from "./food-store";
 import { PantryStore } from "./pantry-store";
+import { ShoppingListStore } from "./shopping-store";
 import { NutritionTrackerModal, OpenNutritionOptions } from "./modal";
 
 function migrateSettings(raw: unknown): NutritionPluginSettings {
@@ -321,6 +322,7 @@ export default class MyNutritionTrackerPlugin extends Plugin {
   settings!: NutritionPluginSettings;
   foodStore!: FoodCatalogStore;
   pantryStore!: PantryStore;
+  shoppingStore!: ShoppingListStore;
   healthGoal: HealthGoalSnapshot | null = null;
   private saveTimer: number | null = null;
 
@@ -328,10 +330,12 @@ export default class MyNutritionTrackerPlugin extends Plugin {
     this.settings = migrateSettings(await this.loadData());
     this.foodStore = new FoodCatalogStore(this.app, this.settings.foodDbPath);
     this.pantryStore = new PantryStore(this.app);
+    this.shoppingStore = new ShoppingListStore(this.app);
 
     this.app.workspace.onLayoutReady(() => {
       void this.foodStore.load();
       void this.pantryStore.load();
+      void this.shoppingStore.load();
       void this.syncFromHealthGoal();
     });
 
@@ -391,6 +395,7 @@ export default class MyNutritionTrackerPlugin extends Plugin {
     void Promise.all([
       this.foodStore.load(),
       this.pantryStore.load(),
+      this.shoppingStore.load(),
       this.syncFromHealthGoal(),
     ]).then(() => {
       new NutritionTrackerModal(this.app, this, options).open();
@@ -413,5 +418,6 @@ export default class MyNutritionTrackerPlugin extends Plugin {
     }
     this.foodStore?.flush();
     this.pantryStore?.flush();
+    this.shoppingStore?.flush();
   }
 }
