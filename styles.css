@@ -7,10 +7,10 @@
   --my-nt-hit: 36px;
 
   position: relative;
-  width: min(1140px, 94vw) !important;
-  max-width: 1140px !important;
-  height: min(840px, 90dvh) !important;
-  max-height: 92dvh !important;
+  width: min(1720px, 96vw) !important;
+  max-width: 96vw !important;
+  height: 93dvh !important;
+  max-height: 94dvh !important;
   padding: 20px 22px !important;
   border-radius: var(--radius-xl, 20px) !important;
   -electron-corner-smoothing: var(--corner-smoothing, 60%);
@@ -1999,9 +1999,9 @@
     grid-column: 1 / -1;
     grid-row: 2 / 4;
     display: grid !important;
-    grid-template-columns: minmax(0, 0.92fr) minmax(0, 1.18fr);
+    grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr);
     align-items: stretch;
-    gap: 14px;
+    gap: 16px;
     height: 100%;
     min-height: 0;
     overflow: hidden;
@@ -3182,15 +3182,23 @@ body.is-phone .my-nt-modal button.my-nt-ai-rec-apply {
 .my-nt-cons-cols,
 .my-nt-cons-row {
   display: grid;
-  grid-template-columns: minmax(0, 1.45fr) auto 66px 76px 46px 26px;
+  grid-template-columns: minmax(0, 1fr) minmax(52px, auto) 82px 92px 54px 26px;
   align-items: center;
-  gap: 7px;
+  gap: 10px;
+}
+
+@media (min-width: 1280px) {
+  .my-nt-cons-cols,
+  .my-nt-cons-row {
+    grid-template-columns: minmax(0, 1fr) minmax(68px, auto) 96px 108px 60px 28px;
+    gap: 14px;
+  }
 }
 
 .my-nt-cons-cols {
-  padding: 0 4px 6px;
+  padding: 0 6px 8px;
   border-bottom: 1px solid var(--trans-faint-25, var(--background-modifier-border));
-  font-size: 0.7rem;
+  font-size: 0.71rem;
   font-weight: var(--font-semi-medium, 500);
   color: var(--text-faint);
   flex-shrink: 0;
@@ -3214,7 +3222,7 @@ body.is-phone .my-nt-modal button.my-nt-ai-rec-apply {
 }
 
 .my-nt-cons-row {
-  padding: 8px 4px;
+  padding: 9px 6px;
 }
 
 .my-nt-cons-name-col {
@@ -3259,11 +3267,16 @@ body.is-phone .my-nt-modal button.my-nt-ai-rec-apply {
 }
 
 .my-nt-modal button.my-nt-cons-meta-btn.is-empty {
+  background: transparent !important;
+  box-shadow: none !important;
   color: var(--text-faint) !important;
+  opacity: 0.6;
 }
 
 .my-nt-modal button.my-nt-cons-meta-btn:hover,
 .my-nt-modal button.my-nt-cons-meta-btn.is-active {
+  opacity: 1;
+  background: var(--background-primary) !important;
   color: var(--color-base-100, var(--text-normal)) !important;
   box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--interactive-accent) 55%, transparent) !important;
 }
@@ -3306,6 +3319,12 @@ body.is-phone .my-nt-modal button.my-nt-ai-rec-apply {
   white-space: nowrap;
   color: var(--icon-color, var(--text-muted));
   background: var(--background-primary);
+}
+
+.my-nt-cons-days.is-zero {
+  color: var(--text-faint);
+  background: transparent;
+  padding: 2px 4px;
 }
 
 .my-nt-cons-days.is-low {

@@ -3893,12 +3893,8 @@ private renderShoppingTab(): void {
       nameCol.createSpan({
         cls: "my-nt-cons-name",
         text: r.food?.name ?? r.stat.name,
-      });
-      nameCol.createSpan({
-        cls: "my-nt-cons-days-meta",
-        text: `${r.stat.daysEaten}/${report.validDays}`,
         attr: {
-          title: `Дней в рационе: ${r.stat.daysEaten} из ${report.validDays}`,
+          title: `В рационе: ${r.stat.daysEaten} из ${report.validDays} дн.`,
         },
       });
 
@@ -3966,10 +3962,15 @@ private renderShoppingTab(): void {
         daysText = "∞";
         daysCls += " is-unlimited";
       } else if (r.daysLeft !== null) {
-        daysText = r.daysLeft <= 0 ? "0 д" : fmtDays(r.daysLeft);
-        if (r.daysLeft < DEFAULT_LOW_STOCK_DAYS) daysCls += " is-low";
-        else if (r.daysLeft < 7) daysCls += " is-mid";
-        else daysCls += " is-ok";
+        if (r.daysLeft <= 0) {
+          daysText = "0 д";
+          daysCls += " is-zero";
+        } else {
+          daysText = fmtDays(r.daysLeft);
+          if (r.daysLeft < DEFAULT_LOW_STOCK_DAYS) daysCls += " is-low";
+          else if (r.daysLeft < 7) daysCls += " is-mid";
+          else daysCls += " is-ok";
+        }
       }
       row.createSpan({ cls: daysCls, text: daysText });
 
