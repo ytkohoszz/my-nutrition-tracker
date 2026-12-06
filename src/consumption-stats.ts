@@ -21,9 +21,15 @@ export interface ProductConsumptionStat {
   totalGrams: number;
   daysEaten: number;
   entriesCount: number;
+  avgPortionGrams: number;
   weeklyGrams: number;
   dailyGrams: number;
   isRegular: boolean;
+  hasReliableRate: boolean;
+  isNew: boolean;
+  activeValidDays: number;
+  effectiveDays: number;
+  firstEatenISO: string;
   lastEatenISO: string;
 }
 
@@ -121,7 +127,9 @@ export async function computeConsumptionReport(params: {
       : 1000;
 
   const fullDays = dayRecords.filter((d) => d.totalKcal >= minFullDayKcal);
-  const usedDays = fullDays.length >= 3 ? fullDays : dayRecords;
+  const usedDays = [...(fullDays.length >= 3 ? fullDays : dayRecords)].sort(
+    (a, b) => a.iso.localeCompare(b.iso)
+  );
   const validDays = usedDays.length;
 
   const byKey = new Map<string, ProductConsumptionStat>();
@@ -145,6 +153,7 @@ export async function computeConsumptionReport(params: {
       totalGrams: number;
       daysSet: Set<string>;
       entriesCount: number;
+      firstEatenISO: string;
       lastEatenISO: string;
     }
   >();
@@ -163,6 +172,7 @@ export async function computeConsumptionReport(params: {
           totalGrams: 0,
           daysSet: new Set<string>(),
           entriesCount: 0,
+          firstEatenISO: day.iso,
           lastEatenISO: day.iso,
         };
         aggMap.set(key, agg);
@@ -170,6 +180,7 @@ export async function computeConsumptionReport(params: {
       agg.totalGrams += e.grams;
       agg.daysSet.add(day.iso);
       agg.entriesCount += 1;
+      if (day.iso < agg.firstEatenISO) agg.firstEatenISO = day.iso;
       if (day.iso > agg.lastEatenISO) agg.lastEatenISO = day.iso;
     }
   }
@@ -179,8 +190,27 @@ export async function computeConsumptionReport(params: {
 
   for (const [key, agg] of aggMap) {
     const daysEaten = agg.daysSet.size;
-    const dailyGrams = agg.totalGrams / validDays;
-    const weeklyGrams = dailyGrams * 7;
+    const isRegular = daysEaten >= minRegularDays;
+    const hasReliableRate = isRegular;
+    const avgPortionGrams = round1(
+      agg.totalGrams / Math.max(1, agg.entriesCount)
+    );
+
+    const activeValidDays = usedDays.reduce(
+      (acc, d) => acc + (d.iso >= agg.firstEatenISO ? 1 : 0),
+      0
+    );
+    const daysBeforeFirst = Math.max(0, validDays - activeValidDays);
+    const avgActiveGap = activeValidDays / Math.max(1, daysEaten);
+    const isNew =
+      hasReliableRate &&
+      daysBeforeFirst >= 7 &&
+      daysBeforeFirst >= avgActiveGap * 2.5;
+    const effectiveDays = isNew ? Math.max(7, activeValidDays) : validDays;
+
+    const dailyGrams = hasReliableRate ? agg.totalGrams / effectiveDays : 0;
+    const weeklyGrams = hasReliableRate ? dailyGrams * 7 : 0;
+
     const stat: ProductConsumptionStat = {
       key,
       name: agg.name,
@@ -189,9 +219,15 @@ export async function computeConsumptionReport(params: {
       totalGrams: round1(agg.totalGrams),
       daysEaten,
       entriesCount: agg.entriesCount,
+      avgPortionGrams,
       weeklyGrams: round1(weeklyGrams),
       dailyGrams: round1(dailyGrams),
-      isRegular: daysEaten >= minRegularDays,
+      isRegular,
+      hasReliableRate,
+      isNew,
+      activeValidDays,
+      effectiveDays,
+      firstEatenISO: agg.firstEatenISO,
       lastEatenISO: agg.lastEatenISO,
     };
     byKey.set(key, stat);
@@ -202,7 +238,9 @@ export async function computeConsumptionReport(params: {
   items.sort((a, b) => {
     if (a.isRegular !== b.isRegular) return a.isRegular ? -1 : 1;
     if (b.daysEaten !== a.daysEaten) return b.daysEaten - a.daysEaten;
-    return b.weeklyGrams - a.weeklyGrams;
+    return a.isRegular
+      ? b.weeklyGrams - a.weeklyGrams
+      : b.totalGrams - a.totalGrams;
   });
 
   return { windowDays, validDays, byKey, byFoodId, items };

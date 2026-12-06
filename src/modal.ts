@@ -3994,6 +3994,9 @@ private renderShoppingTab(): void {
       currentGrams: number | null;
       unlimited: boolean;
       daysLeft: number | null;
+      portionGrams: number;
+      portionsLeft: number | null;
+      usePortionBadge: boolean;
     }
 
     const allFoods = this.plugin.foodStore.getAllFoods();
@@ -4011,18 +4014,43 @@ private renderShoppingTab(): void {
         const currentGrams = pantryItem
           ? this.plugin.pantryStore.getEffectiveGrams(pantryItem, food)
           : 0;
+        const portionGrams =
+          stat.avgPortionGrams > 0
+            ? stat.avgPortionGrams
+            : food?.defaultGrams && food.defaultGrams > 0
+              ? food.defaultGrams
+              : 100;
+        const portionsLeft =
+          !unlimited && currentGrams !== null && currentGrams > 0
+            ? round1(currentGrams / portionGrams)
+            : null;
         const daysLeft =
-          unlimited || currentGrams === null
+          unlimited || currentGrams === null || !stat.hasReliableRate
             ? null
             : stat.dailyGrams > 0
               ? round1(currentGrams / stat.dailyGrams)
               : null;
-        return { stat, food, pantryItem, currentGrams, unlimited, daysLeft };
+        const usePortionBadge =
+          !unlimited &&
+          portionsLeft !== null &&
+          (!stat.hasReliableRate ||
+            (portionsLeft <= 1.05 && daysLeft !== null && daysLeft >= 7));
+        return {
+          stat,
+          food,
+          pantryItem,
+          currentGrams,
+          unlimited,
+          daysLeft,
+          portionGrams,
+          portionsLeft,
+          usePortionBadge,
+        };
       });
 
     const lowCount = enriched.filter(
       (r) =>
-        r.stat.isRegular &&
+        r.stat.hasReliableRate &&
         !r.unlimited &&
         r.daysLeft !== null &&
         r.daysLeft < DEFAULT_LOW_STOCK_DAYS
@@ -4036,17 +4064,40 @@ private renderShoppingTab(): void {
       });
     }
 
+    const stockRank = (r: EnrichedRow): number => {
+      if (r.unlimited) return 0;
+      const inStock = r.currentGrams !== null && r.currentGrams > 0;
+      if (inStock && r.stat.hasReliableRate && !r.usePortionBadge) return 1;
+      if (inStock) return 2;
+      return 3;
+    };
+
     enriched.sort((a, b) => {
       if (this.consumptionSort === "stock") {
-        const hasA = a.unlimited || (a.currentGrams !== null && a.currentGrams > 0);
-        const hasB = b.unlimited || (b.currentGrams !== null && b.currentGrams > 0);
-        if (hasA !== hasB) return hasA ? -1 : 1;
-        const dA = a.unlimited ? 99999 : (a.daysLeft ?? 0);
-        const dB = b.unlimited ? 99999 : (b.daysLeft ?? 0);
-        if (dA !== dB) return dB - dA;
-        return b.stat.weeklyGrams - a.stat.weeklyGrams;
+        const rA = stockRank(a);
+        const rB = stockRank(b);
+        if (rA !== rB) return rA - rB;
+        if (rA === 1) {
+          const diff = (b.daysLeft ?? 0) - (a.daysLeft ?? 0);
+          if (diff !== 0) return diff;
+        } else if (rA === 2) {
+          const diff = (b.portionsLeft ?? 0) - (a.portionsLeft ?? 0);
+          if (diff !== 0) return diff;
+        }
+        if (a.stat.hasReliableRate !== b.stat.hasReliableRate) {
+          return a.stat.hasReliableRate ? -1 : 1;
+        }
+        return (
+          (b.stat.hasReliableRate ? b.stat.weeklyGrams : b.stat.totalGrams) -
+          (a.stat.hasReliableRate ? a.stat.weeklyGrams : a.stat.totalGrams)
+        );
       }
-      return b.stat.weeklyGrams - a.stat.weeklyGrams;
+      if (a.stat.hasReliableRate !== b.stat.hasReliableRate) {
+        return a.stat.hasReliableRate ? -1 : 1;
+      }
+      return a.stat.hasReliableRate
+        ? b.stat.weeklyGrams - a.stat.weeklyGrams
+        : b.stat.totalGrams - a.stat.totalGrams;
     });
 
     if (enriched.length === 0) {
@@ -4071,6 +4122,14 @@ private renderShoppingTab(): void {
       d >= 10
         ? `${Math.round(d)} д`
         : `${String(round1(d)).replace(".", ",")} д`;
+    const fmtPortions = (p: number) => {
+      if (p < 0.85) return "<1 порц.";
+      const rounded = Math.round(p * 2) / 2;
+      if (rounded >= 10 || Number.isInteger(rounded)) {
+        return `${Math.round(rounded)} порц.`;
+      }
+      return `${String(rounded).replace(".", ",")} порц.`;
+    };
 
     for (const r of enriched) {
       const unit = r.food?.isFluid ? "мл" : r.stat.unit;
@@ -4125,10 +4184,25 @@ private renderShoppingTab(): void {
       }
 
       // 3. Расход в неделю
-      row.createSpan({
-        cls: "my-nt-cons-num",
-        text: `${fmtInt(r.stat.weeklyGrams)} ${unit}`,
-      });
+      if (r.stat.hasReliableRate) {
+        row.createSpan({
+          cls: "my-nt-cons-num",
+          text: `${r.stat.isNew ? "~" : ""}${fmtInt(r.stat.weeklyGrams)} ${unit}`,
+          attr: r.stat.isNew
+            ? {
+                title: `Новый продукт: расчёт за ${r.stat.effectiveDays} дн. с ${formatDateRu(r.stat.firstEatenISO)}`,
+              }
+            : {},
+        });
+      } else {
+        row.createSpan({
+          cls: "my-nt-cons-num is-muted",
+          text: "—",
+          attr: {
+            title: `Съедено ${fmtInt(r.stat.totalGrams)} ${unit} за ${r.stat.daysEaten} дн. — мало данных для расчёта/нед`,
+          },
+        });
+      }
 
       // 4. Остаток дома
       const stockText = r.unlimited
@@ -4144,12 +4218,19 @@ private renderShoppingTab(): void {
         text: stockText,
       });
 
-      // 5. Запас в днях
+      // 5. Запас в днях или порциях
       let daysCls = "my-nt-cons-days";
       let daysText = "—";
+      let daysTitle = "";
       if (r.unlimited) {
         daysText = "∞";
         daysCls += " is-unlimited";
+      } else if (r.usePortionBadge && r.portionsLeft !== null) {
+        daysText = fmtPortions(r.portionsLeft);
+        daysCls += " is-portion";
+        daysTitle = r.stat.hasReliableRate && r.daysLeft !== null
+          ? `~${fmtPortions(r.portionsLeft)} (по ${Math.round(r.portionGrams)} ${unit}) · при текущем темпе ~${fmtDays(r.daysLeft)}`
+          : `~${fmtPortions(r.portionsLeft)} (порция ~${Math.round(r.portionGrams)} ${unit}) · мало истории (${r.stat.daysEaten} дн.)`;
       } else if (r.daysLeft !== null) {
         if (r.daysLeft <= 0) {
           daysText = "0 д";
@@ -4160,8 +4241,15 @@ private renderShoppingTab(): void {
           else if (r.daysLeft < 7) daysCls += " is-mid";
           else daysCls += " is-ok";
         }
+      } else {
+        daysText = "—";
+        daysCls += " is-zero";
       }
-      row.createSpan({ cls: daysCls, text: daysText });
+      row.createSpan({
+        cls: daysCls,
+        text: daysText,
+        attr: daysTitle ? { title: daysTitle } : {},
+      });
 
       // 6. Быстро добавить в покупки
       const inCart = this.plugin.shoppingStore.findByFood(
@@ -4177,16 +4265,24 @@ private renderShoppingTab(): void {
       });
       setIcon(pushBtn, "plus");
       pushBtn.onclick = () => {
-        const deficit =
-          r.currentGrams !== null
-            ? Math.max(0, r.stat.weeklyGrams - r.currentGrams)
-            : r.stat.weeklyGrams;
+        let targetGrams: number | undefined;
+        if (!inCart) {
+          if (r.stat.hasReliableRate) {
+            const deficit =
+              r.currentGrams !== null
+                ? Math.max(0, r.stat.weeklyGrams - r.currentGrams)
+                : r.stat.weeklyGrams;
+            targetGrams = deficit >= 15 ? deficit : r.stat.weeklyGrams;
+          } else {
+            targetGrams = r.food?.packGrams ?? r.portionGrams;
+          }
+        }
         this.plugin.shoppingStore.addOrIncrement({
           food: r.food,
           foodId: r.food?.id ?? r.stat.foodId,
           foodName: r.food?.name ?? r.stat.name,
           unit,
-          grams: inCart ? undefined : deficit >= 15 ? deficit : r.stat.weeklyGrams,
+          grams: targetGrams,
         });
         this.renderShoppingTab();
       };

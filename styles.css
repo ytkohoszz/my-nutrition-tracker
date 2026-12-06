@@ -3182,7 +3182,7 @@ body.is-phone .my-nt-modal button.my-nt-ai-rec-apply {
 .my-nt-cons-cols,
 .my-nt-cons-row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(52px, auto) 82px 92px 54px 26px;
+  grid-template-columns: minmax(0, 1fr) minmax(52px, auto) 82px 92px 68px 26px;
   align-items: center;
   gap: 10px;
 }
@@ -3190,7 +3190,7 @@ body.is-phone .my-nt-modal button.my-nt-ai-rec-apply {
 @media (min-width: 1280px) {
   .my-nt-cons-cols,
   .my-nt-cons-row {
-    grid-template-columns: minmax(0, 1fr) minmax(68px, auto) 96px 108px 60px 28px;
+    grid-template-columns: minmax(0, 1fr) minmax(68px, auto) 96px 108px 76px 28px;
     gap: 14px;
   }
 }
@@ -3321,10 +3321,20 @@ body.is-phone .my-nt-modal button.my-nt-ai-rec-apply {
   background: var(--background-primary);
 }
 
+.my-nt-cons-num.is-muted {
+  color: var(--text-faint);
+}
+
 .my-nt-cons-days.is-zero {
   color: var(--text-faint);
   background: transparent;
   padding: 2px 4px;
+}
+
+.my-nt-cons-days.is-portion {
+  color: var(--icon-color, var(--text-muted));
+  background: var(--background-primary);
+  box-shadow: inset 0 0 0 0.5px var(--trans-faint-25, var(--background-modifier-border));
 }
 
 .my-nt-cons-days.is-low {
