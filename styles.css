@@ -499,6 +499,134 @@
   display: none;
 }
 
+/* ---------- Симбиоз Питание ↔ Тренировка и быстрые чипы ---------- */
+.my-nt-workout-synergy {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 11px;
+  margin-top: 2px;
+  border-radius: var(--radius-s, 8px);
+  -electron-corner-smoothing: var(--corner-smoothing, 60%);
+  background: var(--background-primary);
+  box-shadow: 0 0 0 0.5px var(--trans-faint-25, var(--background-modifier-border));
+}
+
+.my-nt-workout-synergy.is-protein-done {
+  background: color-mix(in oklab, var(--color-green, #4aab80) 9%, var(--background-primary));
+  box-shadow: 0 0 0 0.5px color-mix(in oklab, var(--color-green, #4aab80) 35%, transparent);
+}
+
+.my-nt-workout-synergy-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.my-nt-workout-synergy-ico {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--interactive-accent);
+  flex-shrink: 0;
+}
+
+.my-nt-workout-synergy.is-protein-done .my-nt-workout-synergy-ico {
+  color: var(--color-green, #4aab80);
+}
+
+.my-nt-workout-synergy-text {
+  font-size: 0.76rem;
+  font-weight: var(--font-semi-medium, 500);
+  color: var(--text-normal);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.3;
+}
+
+.my-nt-modal button.my-nt-workout-jump-btn {
+  height: 26px !important;
+  min-height: 26px !important;
+  padding: 0 9px !important;
+  font-size: 0.72rem !important;
+  flex-shrink: 0;
+}
+
+.my-nt-quick-strip {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 2px;
+}
+
+.my-nt-quick-strip-label {
+  font-size: 0.71rem;
+  font-weight: var(--font-semi-medium, 500);
+  color: var(--text-faint, var(--text-muted));
+  padding-left: 2px;
+}
+
+.my-nt-quick-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.my-nt-modal button.my-nt-quick-chip {
+  height: 31px !important;
+  min-height: 31px !important;
+  padding: 0 10px !important;
+  border-radius: var(--radius-s, 8px) !important;
+  background: var(--background-primary) !important;
+  color: var(--text-normal) !important;
+  box-shadow: 0 0 0 0.5px var(--trans-faint-25, var(--background-modifier-border)) !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 6px !important;
+  font-size: 0.77rem !important;
+  font-weight: var(--font-semi-medium, 500) !important;
+}
+
+.my-nt-modal button.my-nt-quick-chip:hover {
+  background: var(--interactive-hover) !important;
+}
+
+.my-nt-modal button.my-nt-quick-chip.is-protein-focus {
+  box-shadow: 0 0 0 0.5px color-mix(in oklab, var(--interactive-accent) 42%, var(--background-modifier-border)) !important;
+}
+
+.my-nt-modal button.my-nt-quick-chip.is-active {
+  background: color-mix(in oklab, var(--interactive-accent) 16%, var(--background-primary)) !important;
+  color: var(--color-accent-1, var(--interactive-accent)) !important;
+  box-shadow: inset 0 0 0 0.5px color-mix(in oklab, var(--interactive-accent) 55%, transparent) !important;
+}
+
+.my-nt-quick-chip-name {
+  max-width: 150px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.my-nt-quick-chip-meta {
+  font-size: 0.69rem;
+  font-weight: var(--font-semibold, 600);
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.my-nt-modal button.my-nt-quick-chip.is-protein-focus .my-nt-quick-chip-meta {
+  color: var(--color-accent-1, var(--interactive-accent));
+}
+
+body.is-mobile .my-nt-modal button.my-nt-quick-chip,
+body.is-tablet .my-nt-modal button.my-nt-quick-chip {
+  height: 36px !important;
+  min-height: 36px !important;
+  padding: 0 12px !important;
+}
+
 /* ---------- Сводка и ввод воды / жидкостей ---------- */
 .my-nt-water-summary {
   display: flex;
