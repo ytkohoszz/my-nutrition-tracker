@@ -4029,3 +4029,46 @@ body.is-phone .my-nt-modal button.my-nt-cons-ed-ok {
     transition: none !important;
   }
 }
+
+/* ---------- Компактный однопанельный режим (по умолчанию без кладовки «Дома» и «Закупок») ---------- */
+.modal.my-nt-modal-container.is-compact-diary {
+  width: min(640px, 95vw) !important;
+  max-width: 95vw !important;
+  height: auto !important;
+  max-height: 90dvh !important;
+}
+
+.my-nt-modal.is-compact-diary {
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: stretch !important;
+  overflow-y: auto !important;
+  gap: 14px !important;
+}
+
+.my-nt-modal.is-compact-diary .my-nt-adder-card {
+  max-height: none !important;
+  overflow: visible !important;
+  width: 100%;
+}
+
+.my-nt-modal.is-compact-diary .my-nt-right-col {
+  width: 100%;
+  height: auto !important;
+  overflow: visible !important;
+}
+
+.my-nt-modal.is-compact-diary .my-nt-log-card.is-open {
+  max-height: none !important;
+  overflow: visible !important;
+}
+
+.my-nt-modal.is-compact-diary .my-nt-log-card.is-open .my-nt-log-body {
+  max-height: 280px;
+  overflow-y: auto;
+}
+
+.my-nt-modal.is-compact-diary .my-nt-pantry-card,
+.my-nt-modal.is-compact-diary .my-nt-shopping-view {
+  display: none !important;
+}
