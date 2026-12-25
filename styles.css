@@ -4,7 +4,7 @@
    ============================================================ */
 
 .modal-container:has(> .modal.my-nt-modal-container) {
-  padding: 40px 28px !important;
+  padding: 32px 28px !important;
   align-items: center !important;
   justify-content: center !important;
 }
@@ -13,12 +13,12 @@
   --my-nt-hit: 36px;
 
   position: relative;
-  width: min(1060px, calc(100vw - 64px)) !important;
-  max-width: min(1060px, calc(100vw - 64px)) !important;
-  height: min(760px, calc(100dvh - 84px)) !important;
-  max-height: min(760px, calc(100dvh - 84px)) !important;
+  width: min(1340px, max(1120px, 82vw), calc(100vw - 72px)) !important;
+  max-width: min(1340px, max(1120px, 82vw), calc(100vw - 72px)) !important;
+  height: min(870px, max(780px, 85dvh), calc(100dvh - 72px)) !important;
+  max-height: min(870px, max(780px, 85dvh), calc(100dvh - 72px)) !important;
   margin: auto !important;
-  padding: 18px 22px !important;
+  padding: 20px 24px !important;
   border-radius: var(--radius-xl, 20px) !important;
   -electron-corner-smoothing: var(--corner-smoothing, 60%);
   background: var(--modal-background, var(--background-primary)) !important;
@@ -38,7 +38,12 @@
   display: none !important;
 }
 
+.modal.my-nt-modal-container > .modal-content.my-nt-modal,
 .my-nt-modal {
+  margin: 0 !important;
+  padding: 0 !important;
+  width: 100% !important;
+  max-width: 100% !important;
   display: flex;
   flex-direction: column;
   flex: 1 1 auto;
@@ -607,7 +612,7 @@
 }
 
 .my-nt-quick-chip-name {
-  max-width: 150px;
+  max-width: 220px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -2084,10 +2089,10 @@ body.is-tablet .my-nt-modal button.my-nt-quick-chip {
 @media (min-width: 860px) and (min-height: 620px) {
   .my-nt-modal {
     display: grid;
-    grid-template-columns: minmax(0, 1.08fr) minmax(0, 0.92fr);
+    grid-template-columns: minmax(0, 1.06fr) minmax(0, 0.94fr);
     grid-template-rows: auto auto minmax(0, 1fr);
     align-items: start;
-    gap: 16px;
+    gap: 18px;
     overflow: hidden;
   }
 
@@ -2188,13 +2193,13 @@ body.is-tablet .modal-container:has(> .modal.my-nt-modal-container) {
 body.is-mobile .modal.my-nt-modal-container,
 body.is-tablet .modal.my-nt-modal-container {
   --my-nt-hit: 42px;
-  width: min(1000px, calc(100vw - 40px)) !important;
-  max-width: min(1000px, calc(100vw - 40px)) !important;
-  height: min(750px, calc(100dvh - 56px)) !important;
-  max-height: min(750px, calc(100dvh - 56px)) !important;
+  width: min(1180px, calc(100vw - 44px)) !important;
+  max-width: min(1180px, calc(100vw - 44px)) !important;
+  height: min(850px, calc(100dvh - 52px)) !important;
+  max-height: min(850px, calc(100dvh - 52px)) !important;
   margin: auto !important;
   border-radius: var(--radius-xl, 20px) !important;
-  padding: 16px 18px !important;
+  padding: 18px 20px !important;
 }
 
 body.is-tablet .modal.my-nt-modal-container > .modal-close-button {
@@ -2297,8 +2302,8 @@ body.is-tablet .my-nt-modal button.my-nt-plan-confirm {
 
   .modal.my-nt-modal-container {
     width: calc(100vw - 28px) !important;
-    max-width: 680px !important;
-    height: min(760px, calc(100dvh - 48px)) !important;
+    max-width: 740px !important;
+    height: min(850px, calc(100dvh - 48px)) !important;
     max-height: calc(100dvh - 48px) !important;
     margin: auto !important;
     border-radius: var(--radius-xl, 18px) !important;
@@ -2377,6 +2382,10 @@ body.is-phone .my-nt-pantry-card {
 
 body.is-phone .my-nt-right-col {
   gap: 12px;
+}
+
+body.is-phone .my-nt-quick-chip-name {
+  max-width: 160px;
 }
 
 /* Сводка КБЖУ */
