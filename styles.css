@@ -4,19 +4,21 @@
    ============================================================ */
 
 .modal-container:has(> .modal.my-nt-modal-container) {
-  padding: 8px !important;
+  padding: 40px 28px !important;
+  align-items: center !important;
+  justify-content: center !important;
 }
 
 .modal.my-nt-modal-container {
   --my-nt-hit: 36px;
 
   position: relative;
-  width: calc(100vw - 16px) !important;
-  max-width: calc(100vw - 16px) !important;
-  height: calc(100dvh - 16px) !important;
-  max-height: calc(100dvh - 16px) !important;
-  margin: 0 !important;
-  padding: 20px 24px !important;
+  width: min(1060px, calc(100vw - 64px)) !important;
+  max-width: min(1060px, calc(100vw - 64px)) !important;
+  height: min(760px, calc(100dvh - 84px)) !important;
+  max-height: min(760px, calc(100dvh - 84px)) !important;
+  margin: auto !important;
+  padding: 18px 22px !important;
   border-radius: var(--radius-xl, 20px) !important;
   -electron-corner-smoothing: var(--corner-smoothing, 60%);
   background: var(--modal-background, var(--background-primary)) !important;
@@ -26,18 +28,14 @@
   box-shadow:
     var(--glass-base-l, none),
     0 0 0 0.5px var(--trans-faint-30, var(--background-modifier-border)),
-    var(--menu-shadow, 0 18px 48px rgba(0, 0, 0, 0.35)) !important;
+    var(--menu-shadow, 0 22px 56px rgba(0, 0, 0, 0.42)) !important;
   display: flex;
   flex-direction: column;
   font-family: var(--font-interface);
 }
 
 .modal.my-nt-modal-container > .modal-close-button {
-  top: 18px;
-  right: 18px;
-  z-index: 10;
-  border-radius: var(--radius-xxl, 22px);
-  -electron-corner-smoothing: var(--corner-smoothing, 60%);
+  display: none !important;
 }
 
 .my-nt-modal {
@@ -162,7 +160,7 @@
 
 /* ---------- Шапка ---------- */
 .my-nt-header {
-  padding: 0 38px 12px 2px;
+  padding: 0 2px 12px 2px;
   border-bottom: 1px solid var(--trans-faint-20, var(--background-modifier-border));
   flex-shrink: 0;
 }
@@ -1413,6 +1411,23 @@ body.is-tablet .my-nt-modal button.my-nt-quick-chip {
   transform: scale3d(0.8, 0.8, 0.8);
 }
 
+.my-nt-modal button.my-nt-close-btn {
+  width: 32px !important;
+  min-width: 32px !important;
+  height: 32px !important;
+  min-height: 32px !important;
+  padding: 0 !important;
+  border-radius: 10px !important;
+  background: var(--trans-faint-10, var(--background-secondary)) !important;
+  color: var(--color-base-100, var(--text-normal)) !important;
+  box-shadow: 0 0 0 0.5px var(--trans-faint-25, var(--background-modifier-border)) !important;
+}
+
+.my-nt-modal button.my-nt-close-btn:hover {
+  background: var(--background-modifier-hover) !important;
+  color: var(--color-base-100, var(--text-normal)) !important;
+}
+
 .my-nt-modal button.my-nt-add-food-btn {
   width: var(--my-nt-hit) !important;
   min-width: var(--my-nt-hit) !important;
@@ -2162,30 +2177,28 @@ body.is-tablet .my-nt-modal button.my-nt-quick-chip {
   }
 }
 
-/* ---------- iPadOS / Mobile (тач + клавиатура/трекпад): всегда на весь экран ---------- */
+/* ---------- iPadOS / Mobile (тач + клавиатура/трекпад): аккуратное плавающее окно с полями вокруг ---------- */
 body.is-mobile .modal-container:has(> .modal.my-nt-modal-container),
 body.is-tablet .modal-container:has(> .modal.my-nt-modal-container) {
-  padding: 0 !important;
+  padding: max(20px, env(safe-area-inset-top, 0px)) 20px max(20px, env(safe-area-inset-bottom, 0px)) 20px !important;
+  align-items: center !important;
+  justify-content: center !important;
 }
 
 body.is-mobile .modal.my-nt-modal-container,
 body.is-tablet .modal.my-nt-modal-container {
   --my-nt-hit: 42px;
-  width: 100vw !important;
-  max-width: 100vw !important;
-  height: 100dvh !important;
-  max-height: 100dvh !important;
-  margin: 0 !important;
-  border-radius: 0 !important;
-  padding-top: max(16px, env(safe-area-inset-top, 0px), var(--safe-area-inset-top, 16px)) !important;
-  padding-bottom: max(16px, env(safe-area-inset-bottom, 0px), var(--safe-area-inset-bottom, 16px)) !important;
-  padding-left: max(18px, env(safe-area-inset-left, 0px)) !important;
-  padding-right: max(18px, env(safe-area-inset-right, 0px)) !important;
+  width: min(1000px, calc(100vw - 40px)) !important;
+  max-width: min(1000px, calc(100vw - 40px)) !important;
+  height: min(750px, calc(100dvh - 56px)) !important;
+  max-height: min(750px, calc(100dvh - 56px)) !important;
+  margin: auto !important;
+  border-radius: var(--radius-xl, 20px) !important;
+  padding: 16px 18px !important;
 }
 
 body.is-tablet .modal.my-nt-modal-container > .modal-close-button {
-  top: max(16px, env(safe-area-inset-top, 0px), var(--safe-area-inset-top, 16px)) !important;
-  right: max(18px, env(safe-area-inset-right, 0px)) !important;
+  display: none !important;
 }
 
 body.is-mobile .my-nt-modal button.my-nt-btn,
@@ -2277,20 +2290,19 @@ body.is-tablet .my-nt-modal button.my-nt-plan-confirm {
 
 @media (max-width: 859px) {
   .modal-container:has(> .modal.my-nt-modal-container) {
-    padding: 0 !important;
+    padding: 18px 14px !important;
+    align-items: center !important;
+    justify-content: center !important;
   }
 
   .modal.my-nt-modal-container {
-    width: 100vw !important;
-    max-width: 100vw !important;
-    height: 100dvh !important;
-    max-height: 100dvh !important;
-    margin: 0 !important;
-    border-radius: 0 !important;
-    padding-top: max(14px, env(safe-area-inset-top, 0px), var(--safe-area-inset-top, 14px)) !important;
-    padding-bottom: max(14px, env(safe-area-inset-bottom, 0px), var(--safe-area-inset-bottom, 14px)) !important;
-    padding-left: 14px !important;
-    padding-right: 14px !important;
+    width: calc(100vw - 28px) !important;
+    max-width: 680px !important;
+    height: min(760px, calc(100dvh - 48px)) !important;
+    max-height: calc(100dvh - 48px) !important;
+    margin: auto !important;
+    border-radius: var(--radius-xl, 18px) !important;
+    padding: 14px 16px !important;
   }
 }
 
@@ -2302,27 +2314,20 @@ body.is-tablet .my-nt-modal button.my-nt-plan-confirm {
 
 /* ---------- Phone only (iPhone / узкий экран; ПК и iPad не затронуты) ---------- */
 body.is-phone .modal-container:has(> .modal.my-nt-modal-container) {
-  padding: 0 !important;
+  padding: max(14px, env(safe-area-inset-top, 0px)) 10px max(12px, env(safe-area-inset-bottom, 0px)) 10px !important;
+  align-items: center !important;
+  justify-content: center !important;
 }
 
 body.is-phone .modal.my-nt-modal-container {
   --my-nt-hit: 44px;
-  --my-nt-safe-top: max(
-    env(safe-area-inset-top, 0px),
-    var(--safe-area-inset-top, 0px)
-  );
-  --my-nt-safe-bottom: max(
-    env(safe-area-inset-bottom, 0px),
-    var(--safe-area-inset-bottom, 0px)
-  );
-  width: 100% !important;
-  max-width: 100% !important;
-  height: 100dvh !important;
-  max-height: 100dvh !important;
-  margin: 0 !important;
-  border-radius: 0 !important;
-  padding: calc(var(--my-nt-safe-top) + 10px) 12px
-    calc(var(--my-nt-safe-bottom) + 14px) 12px !important;
+  width: calc(100vw - 20px) !important;
+  max-width: calc(100vw - 20px) !important;
+  height: calc(100dvh - max(36px, env(safe-area-inset-top, 0px) + env(safe-area-inset-bottom, 0px) + 20px)) !important;
+  max-height: calc(100dvh - max(36px, env(safe-area-inset-top, 0px) + env(safe-area-inset-bottom, 0px) + 20px)) !important;
+  margin: auto !important;
+  border-radius: 18px !important;
+  padding: 12px 13px 14px 13px !important;
 }
 
 body.is-phone .modal.my-nt-modal-container > .modal-header {
@@ -2330,13 +2335,7 @@ body.is-phone .modal.my-nt-modal-container > .modal-header {
 }
 
 body.is-phone .modal.my-nt-modal-container > .modal-close-button {
-  top: calc(var(--my-nt-safe-top) + 10px) !important;
-  right: 12px !important;
-  width: 36px !important;
-  height: 36px !important;
-  display: flex !important;
-  align-items: center !important;
-  justify-content: center !important;
+  display: none !important;
 }
 
 body.is-phone .my-nt-modal {
@@ -2356,8 +2355,8 @@ body.is-phone .my-nt-modal input[type="number"] {
 
 /* Шапка и карточки */
 body.is-phone .my-nt-header {
-  min-height: 36px;
-  padding: 0 46px 10px 2px;
+  min-height: 38px;
+  padding: 0 2px 10px 2px;
   display: flex;
   flex-direction: column;
   justify-content: center;
