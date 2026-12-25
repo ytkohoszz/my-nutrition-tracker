@@ -13,6 +13,7 @@
   --my-nt-hit: 36px;
 
   position: relative;
+  box-sizing: border-box !important;
   width: min(1340px, max(1120px, 82vw), calc(100vw - 72px)) !important;
   max-width: min(1340px, max(1120px, 82vw), calc(100vw - 72px)) !important;
   height: min(870px, max(780px, 85dvh), calc(100dvh - 72px)) !important;
@@ -29,28 +30,36 @@
     var(--glass-base-l, none),
     0 0 0 0.5px var(--trans-faint-30, var(--background-modifier-border)),
     var(--menu-shadow, 0 22px 56px rgba(0, 0, 0, 0.42)) !important;
-  display: flex;
-  flex-direction: column;
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: stretch !important;
+  overflow: hidden !important;
   font-family: var(--font-interface);
 }
 
+.modal.my-nt-modal-container > .modal-header,
+.modal.my-nt-modal-container > .modal-title,
 .modal.my-nt-modal-container > .modal-close-button {
   display: none !important;
 }
 
 .modal.my-nt-modal-container > .modal-content.my-nt-modal,
 .my-nt-modal {
+  box-sizing: border-box !important;
   margin: 0 !important;
   padding: 0 !important;
   width: 100% !important;
   max-width: 100% !important;
+  min-width: 0 !important;
   display: flex;
   flex-direction: column;
-  flex: 1 1 auto;
-  min-height: 0;
+  align-items: stretch !important;
+  flex: 1 1 0 !important;
+  min-height: 0 !important;
   gap: 16px;
   outline: none !important;
   overflow-y: auto;
+  overflow-x: hidden;
   scrollbar-width: none;
 }
 
@@ -89,6 +98,8 @@
 .my-nt-pantry-card,
 .my-nt-cart-card,
 .my-nt-consumption-card {
+  width: 100%;
+  min-width: 0;
   padding: 16px 18px;
   border-radius: calc(var(--radius-ml, 14px) + 2px);
   -electron-corner-smoothing: var(--corner-smoothing, 60%);
@@ -102,6 +113,10 @@
   flex-direction: column;
   flex-shrink: 0;
   gap: 12px;
+}
+
+.my-nt-adder-card > * {
+  flex-shrink: 0;
 }
 
 /* ---------- Уровень 2: Вложенные блоки ---------- */
@@ -165,12 +180,15 @@
 
 /* ---------- Шапка ---------- */
 .my-nt-header {
+  width: 100%;
+  min-width: 0;
   padding: 0 2px 12px 2px;
   border-bottom: 1px solid var(--trans-faint-20, var(--background-modifier-border));
   flex-shrink: 0;
 }
 
 .my-nt-top-row {
+  width: 100%;
   display: flex;
   justify-content: space-between;
   align-items: center;
@@ -486,8 +504,8 @@
   align-items: center;
   gap: 8px;
   width: 100%;
-  padding: 3px;
-  margin: -3px;
+  padding: 2px;
+  margin: 0;
 }
 
 .my-nt-search-input {
@@ -496,7 +514,7 @@
   min-height: var(--my-nt-hit) !important;
   padding: 0 14px !important;
   font-size: 0.88rem !important;
-  border-radius: var(--pill-radius, var(--radius-l, 18px)) !important;
+  border-radius: var(--radius-sm, 10px) !important;
 }
 
 .my-nt-search-results {
@@ -1439,6 +1457,7 @@ body.is-tablet .my-nt-modal button.my-nt-quick-chip {
   height: var(--my-nt-hit) !important;
   min-height: var(--my-nt-hit) !important;
   padding: 0 !important;
+  border-radius: var(--radius-sm, 10px) !important;
   background: var(--background-primary) !important;
   box-shadow: var(--shadow-input, 0 0 0 0.5px var(--trans-faint-25, var(--background-modifier-border))) !important;
 }
@@ -2086,39 +2105,53 @@ body.is-tablet .my-nt-modal button.my-nt-quick-chip {
 }
 
 /* ---------- Десктоп / Планшет в альбоме: две выровненные колонки ---------- */
-@media (min-width: 860px) and (min-height: 620px) {
-  .my-nt-modal {
-    display: grid;
-    grid-template-columns: minmax(0, 1.06fr) minmax(0, 0.94fr);
-    grid-template-rows: auto auto minmax(0, 1fr);
-    align-items: start;
-    gap: 18px;
-    overflow: hidden;
+@media (min-width: 860px) and (min-height: 540px) {
+  body:not(.is-phone) .modal.my-nt-modal-container > .modal-content.my-nt-modal,
+  body:not(.is-phone) .my-nt-modal {
+    display: grid !important;
+    grid-template-columns: minmax(0, 1.08fr) minmax(0, 0.92fr) !important;
+    grid-template-rows: auto auto minmax(0, 1fr) !important;
+    align-items: start !important;
+    justify-items: stretch !important;
+    gap: 16px 18px !important;
+    height: 100% !important;
+    overflow: hidden !important;
   }
 
-  .my-nt-header {
+  body:not(.is-phone) .modal.my-nt-modal-container > .modal-content.my-nt-modal.is-tab-shopping,
+  body:not(.is-phone) .my-nt-modal.is-tab-shopping {
+    grid-template-rows: auto minmax(0, 1fr) !important;
+  }
+
+  body:not(.is-phone) .my-nt-modal > .my-nt-header {
     grid-column: 1 / -1;
     grid-row: 1;
+    width: 100%;
   }
 
-  .my-nt-summary-card {
+  body:not(.is-phone) .my-nt-modal > .my-nt-summary-card {
     grid-column: 1;
     grid-row: 2;
+    width: 100%;
+    align-self: start;
   }
 
-  .my-nt-adder-card {
+  body:not(.is-phone) .my-nt-modal > .my-nt-adder-card {
     grid-column: 1;
     grid-row: 3;
+    width: 100%;
     align-self: stretch;
+    height: 100%;
     max-height: 100%;
     min-height: 0;
     flex-shrink: 1;
     overflow-y: auto;
   }
 
-  .my-nt-right-col {
+  body:not(.is-phone) .my-nt-modal > .my-nt-right-col {
     grid-column: 2;
     grid-row: 2 / 4;
+    width: 100%;
     align-self: stretch;
     height: 100%;
     min-height: 0;
@@ -2126,36 +2159,38 @@ body.is-tablet .my-nt-modal button.my-nt-quick-chip {
     overflow: hidden;
   }
 
-  .my-nt-log-card.is-open {
+  body:not(.is-phone) .my-nt-modal .my-nt-log-card.is-open {
     max-height: 48%;
+    min-height: 0;
     flex-shrink: 1;
     overflow: hidden;
   }
 
-  .my-nt-log-card.is-open .my-nt-log-body {
+  body:not(.is-phone) .my-nt-modal .my-nt-log-card.is-open .my-nt-log-body {
     flex: 1 1 auto;
     min-height: 0;
     overflow-y: auto;
     padding-right: 2px;
   }
 
-  .my-nt-pantry-card {
+  body:not(.is-phone) .my-nt-modal .my-nt-pantry-card {
     flex: 1 1 auto;
     min-height: 0;
     flex-shrink: 1;
     overflow: hidden;
   }
 
-  .my-nt-pantry-card .my-nt-pantry-list {
+  body:not(.is-phone) .my-nt-modal .my-nt-pantry-card .my-nt-pantry-list {
     flex: 1 1 auto;
     min-height: 0;
     overflow-y: auto;
     padding-right: 2px;
   }
 
-  .my-nt-modal.is-tab-shopping .my-nt-shopping-view {
+  body:not(.is-phone) .my-nt-modal.is-tab-shopping > .my-nt-shopping-view {
     grid-column: 1 / -1;
-    grid-row: 2 / 4;
+    grid-row: 2;
+    width: 100%;
     display: grid !important;
     grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr);
     align-items: stretch;
@@ -2165,16 +2200,16 @@ body.is-tablet .my-nt-modal button.my-nt-quick-chip {
     overflow: hidden;
   }
 
-  .my-nt-cart-card,
-  .my-nt-consumption-card {
+  body:not(.is-phone) .my-nt-modal .my-nt-cart-card,
+  body:not(.is-phone) .my-nt-modal .my-nt-consumption-card {
     height: 100%;
     min-height: 0;
     flex-shrink: 1;
     overflow: hidden;
   }
 
-  .my-nt-cart-list,
-  .my-nt-cons-list {
+  body:not(.is-phone) .my-nt-modal .my-nt-cart-list,
+  body:not(.is-phone) .my-nt-modal .my-nt-cons-list {
     flex: 1 1 auto;
     min-height: 0;
     overflow-y: auto;
@@ -2699,6 +2734,7 @@ body.is-phone .my-nt-water-chip {
 
 /* ---------- Правая колонка: сворачиваемый «Съедено» + «Дома» ---------- */
 .my-nt-right-col {
+  width: 100%;
   display: flex;
   flex-direction: column;
   flex-shrink: 0;
@@ -2708,13 +2744,13 @@ body.is-phone .my-nt-water-chip {
 
 .my-nt-log-card {
   gap: 0;
-  padding: 10px 14px;
+  padding: 12px 18px;
   flex-shrink: 0;
 }
 
 .my-nt-log-card.is-open {
   gap: 10px;
-  padding: 12px 16px 14px;
+  padding: 16px 18px;
 }
 
 .my-nt-modal button.my-nt-log-toggle {
@@ -3267,6 +3303,7 @@ body.is-phone .my-nt-modal button.my-nt-ai-rec-apply {
 }
 
 .my-nt-shopping-view {
+  width: 100%;
   display: none;
   flex-direction: column;
   gap: 14px;
@@ -4082,15 +4119,17 @@ body.is-phone .my-nt-modal button.my-nt-cons-ed-ok {
   display: none !important;
 }
 
-@media (min-width: 860px) and (min-height: 620px) {
-  .my-nt-modal.is-compact-diary .my-nt-log-card.is-open {
+@media (min-width: 860px) and (min-height: 540px) {
+  body:not(.is-phone) .my-nt-modal.is-compact-diary .my-nt-log-card.is-open {
     flex: 1 1 auto;
+    height: 100%;
     max-height: 100% !important;
     min-height: 0;
+    flex-shrink: 1;
     overflow: hidden;
   }
 
-  .my-nt-modal.is-compact-diary .my-nt-log-card.is-open .my-nt-log-body {
+  body:not(.is-phone) .my-nt-modal.is-compact-diary .my-nt-log-card.is-open .my-nt-log-body {
     flex: 1 1 auto;
     max-height: none !important;
     min-height: 0;
@@ -4098,12 +4137,22 @@ body.is-phone .my-nt-modal button.my-nt-cons-ed-ok {
   }
 }
 
-@media (max-width: 859px), (max-height: 619px) {
+@media (max-width: 859px), (max-height: 539px) {
+  .modal.my-nt-modal-container > .modal-content.my-nt-modal,
+  .my-nt-modal {
+    display: flex !important;
+    flex-direction: column !important;
+    align-items: stretch !important;
+    overflow-y: auto !important;
+  }
+
   .my-nt-modal .my-nt-summary-card,
   .my-nt-modal .my-nt-adder-card,
   .my-nt-modal .my-nt-right-col,
   .my-nt-modal .my-nt-log-card {
+    width: 100% !important;
     flex-shrink: 0 !important;
+    height: auto !important;
     min-height: auto !important;
     max-height: none !important;
     overflow: visible !important;
