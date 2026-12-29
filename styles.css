@@ -124,7 +124,8 @@
 .my-nt-goal-drawer,
 .my-nt-create-drawer,
 .my-nt-Suggest-list,
-.my-nt-search-empty {
+.my-nt-search-empty,
+.my-nt-ext-results-section {
   background: var(--background-primary);
   border: none;
   border-radius: var(--radius-sm, 10px);
@@ -1292,6 +1293,218 @@
   padding: 10px 12px;
   font-size: 0.78rem;
   color: var(--icon-color, var(--text-muted));
+}
+
+/* ---------- Внешний каталог (Open Food Facts) ---------- */
+.my-nt-suggest-section-head {
+  padding: 4px 10px 2px;
+  font-size: 0.68rem;
+  font-weight: var(--font-semibold, 600);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-faint, var(--text-muted));
+}
+
+.my-nt-modal button.my-nt-ext-search-trigger {
+  width: 100% !important;
+  min-height: 34px !important;
+  margin-top: 4px !important;
+  padding: 6px 10px !important;
+  border-radius: var(--radius-s, 8px) !important;
+  background: transparent !important;
+  border-top: 1px solid var(--trans-faint-15, var(--background-modifier-border)) !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: flex-start !important;
+  gap: 6px !important;
+  font-size: 0.76rem !important;
+  font-weight: var(--font-semi-medium, 500) !important;
+  color: var(--color-accent-1, var(--interactive-accent)) !important;
+  cursor: pointer;
+}
+
+.my-nt-modal button.my-nt-ext-search-trigger:hover {
+  background: color-mix(in oklab, var(--interactive-accent) 10%, transparent) !important;
+}
+
+.my-nt-ext-trigger-ico,
+.my-nt-ext-section-ico,
+.my-nt-ext-source-badge-ico,
+.my-nt-ext-spinner {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  line-height: 0;
+}
+
+.my-nt-ext-trigger-ico svg.svg-icon {
+  width: 13px !important;
+  height: 13px !important;
+}
+
+.my-nt-ext-results-section {
+  margin-top: 6px;
+  padding: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.my-nt-ext-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 10px 4px;
+}
+
+.my-nt-ext-section-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.69rem;
+  font-weight: var(--font-semibold, 600);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--color-accent-1, var(--interactive-accent));
+}
+
+.my-nt-ext-section-ico svg.svg-icon {
+  width: 12px !important;
+  height: 12px !important;
+}
+
+.my-nt-ext-section-src {
+  font-size: 0.66rem;
+  color: var(--text-faint, var(--text-muted));
+  white-space: nowrap;
+}
+
+.my-nt-ext-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.my-nt-suggest-ext-body {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.my-nt-suggest-sub {
+  font-size: 0.71rem;
+  color: var(--text-faint, var(--text-muted));
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.my-nt-ext-loading-row,
+.my-nt-ext-empty-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  font-size: 0.76rem;
+  color: var(--text-muted);
+}
+
+.my-nt-ext-loading-row {
+  justify-content: flex-start;
+}
+
+.my-nt-ext-spinner svg.svg-icon {
+  width: 13px !important;
+  height: 13px !important;
+  color: var(--color-accent-1, var(--interactive-accent));
+  animation: my-nt-spin 0.9s linear infinite;
+}
+
+@keyframes my-nt-spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+.my-nt-portion-box.is-external {
+  box-shadow: 0 0 0 0.5px color-mix(in oklab, var(--interactive-accent) 42%, var(--trans-faint-25, var(--background-modifier-border)));
+}
+
+.my-nt-ext-source-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 0.67rem;
+  font-weight: var(--font-semibold, 600);
+  color: var(--color-accent-1, var(--interactive-accent));
+  background: color-mix(in oklab, var(--interactive-accent) 12%, transparent);
+  box-shadow: inset 0 0 0 0.5px color-mix(in oklab, var(--interactive-accent) 30%, transparent);
+  white-space: nowrap;
+}
+
+.my-nt-ext-source-badge-ico svg.svg-icon {
+  width: 11px !important;
+  height: 11px !important;
+}
+
+.my-nt-modal button.my-nt-ext-save-btn {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 4px !important;
+  height: 26px !important;
+  min-height: 26px !important;
+  padding: 0 9px !important;
+  border-radius: var(--radius-s, 8px) !important;
+  background: color-mix(in oklab, var(--interactive-accent) 14%, transparent) !important;
+  color: var(--color-accent-1, var(--interactive-accent)) !important;
+  box-shadow: inset 0 0 0 0.5px color-mix(in oklab, var(--interactive-accent) 38%, transparent) !important;
+  font-size: 0.72rem !important;
+  font-weight: var(--font-semibold, 600) !important;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.my-nt-modal button.my-nt-ext-save-btn:hover {
+  background: color-mix(in oklab, var(--interactive-accent) 22%, transparent) !important;
+}
+
+.my-nt-modal button.my-nt-ext-save-btn svg.svg-icon {
+  width: 12px !important;
+  height: 12px !important;
+}
+
+.my-nt-spec-chip.is-ai-est {
+  box-shadow: inset 0 0 0 0.5px color-mix(in oklab, var(--interactive-accent) 32%, var(--trans-faint-25, var(--background-modifier-border)));
+  background: color-mix(in oklab, var(--interactive-accent) 6%, var(--trans-faint-05, var(--background-secondary)));
+}
+
+.my-nt-spec-chip.is-loading {
+  opacity: 0.78;
+}
+
+body.is-mobile .my-nt-modal button.my-nt-ext-search-trigger,
+body.is-tablet .my-nt-modal button.my-nt-ext-search-trigger {
+  min-height: 40px !important;
+}
+
+body.is-mobile .my-nt-modal button.my-nt-ext-save-btn,
+body.is-tablet .my-nt-modal button.my-nt-ext-save-btn {
+  height: 34px !important;
+  min-height: 34px !important;
+  padding: 0 11px !important;
+}
+
+body.is-phone .my-nt-ext-empty-row {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
 }
 
 /* ---------- Карточка выбранного продукта ---------- */
