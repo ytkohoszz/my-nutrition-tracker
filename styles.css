@@ -4584,3 +4584,431 @@ body.is-phone .my-nt-modal button.my-nt-cons-ed-ok {
     overflow: visible !important;
   }
 }
+
+/* ============================================================
+   Themed UI Override (visual-only)
+   ============================================================ */
+
+/* 1. Modal window shell & backdrop */
+.modal.my-nt-modal-container {
+  color-scheme: light;
+  --background-primary: rgba(255, 255, 255, 0.88);
+  --background-secondary: #f3f7fc;
+  --background-modifier-hover: rgba(0, 103, 192, 0.08);
+  --background-modifier-active-hover: rgba(0, 103, 192, 0.14);
+  --background-modifier-border: rgba(0, 28, 72, 0.1);
+  --interactive-normal: rgba(255, 255, 255, 0.9);
+  --interactive-hover: #f5f9ff;
+  --interactive-accent: #0067c0;
+  --text-normal: #1a1f2c;
+  --text-muted: #526075;
+  --text-faint: #7d8ca3;
+  --icon-color: #46556b;
+  --control-icon-color: #46556b;
+  --control-icon-background: rgba(0, 103, 192, 0.09);
+  --control-icon-shadow: none;
+  --tab-sidebar-container-bg: rgba(0, 36, 92, 0.06);
+  --tab-sidebar-bg: #ffffff;
+  --shadow-tab: inset 0 -2px 0 #0067c0, 0 1px 3px rgba(0, 36, 92, 0.12);
+  --color-base-100: #0f1b2d;
+  --text-on-accent: #ffffff;
+  --text-accent: #005fb8;
+  --color-accent-1: #005fb8;
+  --color-accent-3: rgba(0, 103, 192, 0.42);
+  --color-accent-4: rgba(0, 103, 192, 0.12);
+  --color-blue: #0052a3;
+  --color-cyan: #0078d4;
+  --color-green: #0f7b0f;
+  --color-orange: #9d5d00;
+  --color-red: #c42b1c;
+  --color-purple: #465ea8;
+  --trans-faint-05: rgba(0, 36, 92, 0.035);
+  --trans-faint-08: rgba(0, 36, 92, 0.055);
+  --trans-faint-10: rgba(0, 36, 92, 0.068);
+  --trans-faint-12: rgba(0, 36, 92, 0.08);
+  --trans-faint-15: rgba(0, 36, 92, 0.095);
+  --trans-faint-20: rgba(0, 36, 92, 0.12);
+  --trans-faint-25: rgba(0, 36, 92, 0.15);
+  --trans-faint-30: rgba(0, 36, 92, 0.18);
+  --trans-faint-35: rgba(0, 36, 92, 0.22);
+  --glass-base-l: none;
+  --glass-base-m: none;
+  --shadow-setting-items: none;
+  --shadow-input: none;
+  --shadow-input-active: none;
+  --shadow-button: none;
+  background-color: #c6dcf0 !important;
+  background-image:
+    radial-gradient(ellipse 52% 42% at 8% 6%, rgba(244, 249, 255, 0.84) 0%, rgba(226, 239, 252, 0) 72%),
+    radial-gradient(ellipse 28% 18% at 32% 46%, rgba(154, 226, 255, 0.68) 0%, rgba(76, 182, 255, 0.24) 54%, rgba(76, 182, 255, 0) 80%),
+    radial-gradient(ellipse 34% 26% at 62% 24%, rgba(108, 210, 255, 0.72) 0%, rgba(36, 152, 244, 0.56) 44%, rgba(0, 103, 192, 0) 76%),
+    radial-gradient(ellipse 42% 32% at 56% 37%, rgba(12, 122, 232, 0.66) 0%, rgba(0, 92, 185, 0.54) 48%, rgba(0, 62, 148, 0) 78%),
+    radial-gradient(ellipse 25% 24% at 48% 48%, rgba(0, 48, 130, 0.56) 0%, rgba(0, 74, 168, 0.3) 52%, rgba(0, 74, 168, 0) 78%),
+    radial-gradient(ellipse 38% 34% at 76% 74%, rgba(0, 104, 204, 0.72) 0%, rgba(0, 56, 146, 0.48) 52%, rgba(0, 40, 110, 0) 78%),
+    radial-gradient(ellipse 36% 30% at 24% 72%, rgba(56, 178, 255, 0.7) 0%, rgba(16, 118, 226, 0.5) 48%, rgba(0, 82, 176, 0) 76%),
+    linear-gradient(155deg, #dce8f5 0%, #c6dcf0 42%, #b4d0ea 76%, #c8def2 100%) !important;
+  background-repeat: no-repeat !important;
+  background-size: 100% 100% !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.9),
+    0 0 0 1px rgba(0, 32, 80, 0.14),
+    0 24px 64px -16px rgba(0, 32, 92, 0.45) !important;
+  font-family: "Segoe UI Variable Display", "Segoe UI Variable Text", "Segoe UI", -apple-system, BlinkMacSystemFont, "Inter", system-ui, sans-serif !important;
+  color: var(--text-normal);
+}
+
+body:not(.is-phone) .modal.my-nt-modal-container {
+  border-radius: 12px !important;
+}
+
+body.is-phone .modal.my-nt-modal-container {
+  border-radius: 14px !important;
+}
+
+.my-nt-modal button,
+.my-nt-modal input[type="search"],
+.my-nt-modal input[type="text"],
+.my-nt-modal input[type="number"] {
+  font-family: inherit;
+}
+
+/* 2. Header bar & top controls */
+.my-nt-header {
+  border-bottom-color: rgba(0, 32, 80, 0.1);
+}
+
+.my-nt-title {
+  color: #0f1b2d;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+}
+
+.my-nt-date {
+  color: #46556b;
+}
+
+.my-nt-modal button.my-nt-close-btn {
+  border-radius: 6px !important;
+  background: rgba(255, 255, 255, 0.84) !important;
+  color: #24334a !important;
+  box-shadow:
+    inset 0 0 0 1px rgba(0, 28, 72, 0.09),
+    inset 0 -1px 0 rgba(0, 28, 72, 0.16),
+    0 1px 2px rgba(0, 28, 72, 0.04) !important;
+}
+
+.my-nt-modal button.my-nt-close-btn:hover {
+  background: #c42b1c !important;
+  color: #ffffff !important;
+  box-shadow: inset 0 0 0 1px rgba(140, 20, 12, 0.25) !important;
+}
+
+/* 3. Primary surface cards */
+.my-nt-summary-card,
+.my-nt-adder-card,
+.my-nt-log-card,
+.my-nt-pantry-card,
+.my-nt-cart-card,
+.my-nt-consumption-card {
+  border-radius: 12px;
+  background: rgba(245, 249, 255, 0.84);
+  -webkit-backdrop-filter: blur(28px) saturate(165%);
+  backdrop-filter: blur(28px) saturate(165%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.94),
+    0 0 0 1px rgba(255, 255, 255, 0.62),
+    0 0 0 1.5px rgba(0, 36, 92, 0.07),
+    0 14px 32px -14px rgba(0, 44, 114, 0.22),
+    0 2px 6px rgba(0, 30, 80, 0.04);
+}
+
+/* 4. Nested panels & inner cards */
+.my-nt-portion-box,
+.my-nt-goal-drawer,
+.my-nt-create-drawer,
+.my-nt-Suggest-list,
+.my-nt-search-empty,
+.my-nt-ext-results-section,
+.my-nt-advisor-card,
+.my-nt-pantry-form,
+.my-nt-workout-synergy,
+.my-nt-ai-rec-card,
+.my-nt-plan-row {
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.88);
+  box-shadow:
+    0 0 0 1px rgba(0, 28, 72, 0.08),
+    0 1px 3px rgba(0, 32, 84, 0.04);
+}
+
+.my-nt-spec-macros {
+  border-radius: 6px;
+  background: rgba(0, 40, 102, 0.035);
+  box-shadow: inset 0 0 0 1px rgba(0, 28, 72, 0.075);
+}
+
+/* 5. Segmented controls & pivot tabs */
+.my-nt-tab-seg,
+.my-nt-mini-seg,
+.my-nt-quality-seg {
+  border-radius: 7px;
+  background: rgba(0, 36, 92, 0.065);
+  box-shadow: inset 0 0 0 1px rgba(0, 36, 92, 0.075);
+}
+
+.my-nt-modal button.my-nt-tab-btn,
+.my-nt-modal button.my-nt-mini-seg-btn,
+.my-nt-modal button.my-nt-quality-seg-btn {
+  border-radius: 5px !important;
+  color: #465770 !important;
+}
+
+.my-nt-modal button.my-nt-tab-btn:hover,
+.my-nt-modal button.my-nt-mini-seg-btn:hover,
+.my-nt-modal button.my-nt-quality-seg-btn:hover {
+  color: #0f1b2d !important;
+  background: rgba(255, 255, 255, 0.58) !important;
+}
+
+.my-nt-modal button.my-nt-tab-btn.is-active,
+.my-nt-modal button.my-nt-mini-seg-btn.is-active,
+.my-nt-modal button.my-nt-quality-seg-btn.is-active {
+  background: #ffffff !important;
+  color: #005fb8 !important;
+  font-weight: 600 !important;
+  box-shadow:
+    inset 0 -2px 0 #0067c0,
+    0 1px 3px rgba(0, 36, 92, 0.12) !important;
+}
+
+.my-nt-modal button.my-nt-quality-seg-btn.is-treat.is-active {
+  color: #9d5d00 !important;
+  box-shadow:
+    inset 0 -2px 0 #9d5d00,
+    0 1px 3px rgba(0, 36, 92, 0.12) !important;
+}
+
+/* 6. Inputs & portion stepper */
+.my-nt-modal input[type="search"],
+.my-nt-modal input[type="text"],
+.my-nt-modal input[type="number"]:not(.my-nt-step-input) {
+  border-radius: 6px !important;
+  background: rgba(255, 255, 255, 0.94) !important;
+  color: #1a1f2c !important;
+  box-shadow:
+    inset 0 0 0 1px rgba(0, 28, 72, 0.1),
+    inset 0 -1px 0 rgba(0, 28, 72, 0.42) !important;
+}
+
+.my-nt-modal input[type="search"]:focus,
+.my-nt-modal input[type="text"]:focus,
+.my-nt-modal input[type="number"]:not(.my-nt-step-input):focus {
+  background: #ffffff !important;
+  box-shadow:
+    inset 0 0 0 1px rgba(0, 103, 192, 0.24),
+    inset 0 -2px 0 #0067c0 !important;
+}
+
+.my-nt-gram-pill {
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.94);
+  box-shadow:
+    inset 0 0 0 1px rgba(0, 28, 72, 0.1),
+    inset 0 -1px 0 rgba(0, 28, 72, 0.42);
+}
+
+.my-nt-gram-pill:focus-within {
+  background: #ffffff;
+  box-shadow:
+    inset 0 0 0 1px rgba(0, 103, 192, 0.24),
+    inset 0 -2px 0 #0067c0;
+}
+
+.my-nt-modal input.my-nt-step-input,
+.my-nt-modal input.my-nt-step-input:focus {
+  background: transparent !important;
+  box-shadow: none !important;
+  color: #0f1b2d !important;
+}
+
+/* 7. Buttons & actions */
+.my-nt-modal button.my-nt-btn,
+.my-nt-modal button.my-nt-plan-btn,
+.my-nt-modal button.my-nt-add-food-btn,
+.my-nt-modal button.my-nt-pantry-add-btn {
+  border-radius: 6px !important;
+  background: rgba(255, 255, 255, 0.9) !important;
+  color: #1f2e44 !important;
+  box-shadow:
+    inset 0 0 0 1px rgba(0, 28, 72, 0.09),
+    inset 0 -1px 0 rgba(0, 28, 72, 0.16),
+    0 1px 2px rgba(0, 28, 72, 0.04) !important;
+}
+
+.my-nt-modal button.my-nt-btn:hover,
+.my-nt-modal button.my-nt-plan-btn:hover,
+.my-nt-modal button.my-nt-add-food-btn:hover,
+.my-nt-modal button.my-nt-pantry-add-btn:hover {
+  background: #ffffff !important;
+  color: #005fb8 !important;
+  box-shadow:
+    inset 0 0 0 1px rgba(0, 103, 192, 0.24),
+    inset 0 -1px 0 rgba(0, 103, 192, 0.28),
+    0 2px 6px -2px rgba(0, 60, 140, 0.14) !important;
+}
+
+.my-nt-modal button.my-nt-add-food-btn.is-active,
+.my-nt-modal button.my-nt-pantry-add-btn.is-active {
+  background: rgba(0, 103, 192, 0.12) !important;
+  color: #005fb8 !important;
+  box-shadow: inset 0 0 0 1px rgba(0, 103, 192, 0.35) !important;
+}
+
+.my-nt-modal button.my-nt-primary-btn,
+.my-nt-modal button.mod-cta.my-nt-btn {
+  border-radius: 6px !important;
+  background: linear-gradient(180deg, #0b74cf 0%, #0067c0 100%) !important;
+  color: #ffffff !important;
+  font-weight: 600 !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.22),
+    inset 0 -1px 0 rgba(0, 42, 98, 0.35),
+    0 3px 10px -4px rgba(0, 103, 192, 0.52) !important;
+}
+
+.my-nt-modal button.my-nt-primary-btn:hover,
+.my-nt-modal button.mod-cta.my-nt-btn:hover {
+  background: linear-gradient(180deg, #1b81d9 0%, #0072d2 100%) !important;
+  color: #ffffff !important;
+  filter: none;
+}
+
+.my-nt-modal button.my-nt-btn.is-danger {
+  background: rgba(196, 43, 28, 0.1) !important;
+  color: #c42b1c !important;
+  box-shadow: inset 0 0 0 1px rgba(196, 43, 28, 0.3) !important;
+}
+
+.my-nt-modal button.my-nt-icon-btn {
+  border-radius: 6px !important;
+  color: #46556b !important;
+}
+
+.my-nt-modal button.my-nt-icon-btn:hover {
+  background: rgba(0, 103, 192, 0.08) !important;
+  color: #005fb8 !important;
+}
+
+.my-nt-modal button.my-nt-goal-trigger {
+  border-radius: 6px !important;
+}
+
+.my-nt-modal button.my-nt-goal-trigger:hover,
+.my-nt-modal button.my-nt-goal-trigger.is-active {
+  background: rgba(0, 103, 192, 0.1) !important;
+  color: #005fb8 !important;
+}
+
+.my-nt-modal button.my-nt-suggest-item {
+  border-radius: 6px !important;
+}
+
+.my-nt-modal button.my-nt-suggest-item:hover,
+.my-nt-modal button.my-nt-suggest-item.is-active {
+  background: rgba(0, 103, 192, 0.1) !important;
+  box-shadow: inset 2.5px 0 0 #0067c0;
+}
+
+.my-nt-modal button.my-nt-suggest-item.is-risk-critical {
+  box-shadow: inset 2.5px 0 0 #c42b1c;
+}
+
+/* 8. Cohesive macro & telemetry hierarchy */
+.my-nt-macro-box.is-macro-p {
+  --macro-accent: #0052a3;
+}
+
+.my-nt-macro-box.is-macro-f {
+  --macro-accent: #1a78cc;
+}
+
+.my-nt-macro-box.is-macro-c {
+  --macro-accent: #548fd8;
+}
+
+.my-nt-progress-track,
+.my-nt-macro-track,
+.my-nt-water-track,
+.my-nt-advisor-bar {
+  background: rgba(0, 36, 92, 0.09);
+}
+
+.my-nt-progress-fill {
+  background: linear-gradient(90deg, #0052a3 0%, #0072d2 100%);
+}
+
+.my-nt-progress-fill.is-done {
+  background: linear-gradient(90deg, #0f7b0f 0%, #169316 100%);
+}
+
+.my-nt-progress-fill.is-over {
+  background: linear-gradient(90deg, #b52618 0%, #d13424 100%);
+}
+
+.my-nt-water-fill {
+  background: linear-gradient(90deg, #0067c0 0%, #2494e8 100%);
+}
+
+.my-nt-water-chip,
+.my-nt-spec-chip,
+.my-nt-plan-pill,
+.my-nt-cart-pill,
+.my-nt-drawer-badge {
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.88);
+  box-shadow: inset 0 0 0 1px rgba(0, 28, 72, 0.09);
+}
+
+.my-nt-modal button.my-nt-quality-btn,
+.my-nt-modal button.my-nt-cart-build-btn,
+.my-nt-modal button.my-nt-cart-ai-btn,
+.my-nt-modal button.my-nt-ai-meal-btn,
+.my-nt-modal button.my-nt-ai-fill-btn {
+  border-radius: 6px !important;
+}
+
+.my-nt-modal button.my-nt-ai-meal-btn.is-breakfast,
+.my-nt-ai-recs.is-breakfast {
+  --meal-accent: #0052a3;
+}
+
+.my-nt-modal button.my-nt-ai-meal-btn.is-lunch,
+.my-nt-ai-recs.is-lunch {
+  --meal-accent: #0067c0;
+}
+
+.my-nt-modal button.my-nt-ai-meal-btn.is-dinner,
+.my-nt-ai-recs.is-dinner {
+  --meal-accent: #247dd6;
+}
+
+.my-nt-modal button.my-nt-ai-meal-btn.is-topup,
+.my-nt-ai-recs.is-topup {
+  --meal-accent: #465ea8;
+}
+
+/* 9. Lists & dividers */
+.my-nt-meal-row {
+  border-bottom-color: rgba(0, 32, 80, 0.085);
+}
+
+.my-nt-meal-row:hover {
+  background: rgba(0, 103, 192, 0.04);
+  border-radius: 6px;
+}
+
+.my-nt-log-count {
+  border-radius: 6px;
+  background: rgba(0, 103, 192, 0.1);
+  color: #005fb8;
+}
